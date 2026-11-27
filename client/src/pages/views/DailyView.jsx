@@ -7,7 +7,7 @@ import { canReviewPost, statusBlock } from '../../lib/workflow';
 import { PLACEMENT, STATUS } from '../../lib/constants';
 import { addDays, formatDate, todayISO, weekday, weekOf } from '../../lib/dates';
 import { PH_HOLIDAYS } from '../../lib/holidays';
-import { ClientMark, EmptyState, PillarDot, PlatformList, StatusBadge } from '../../components/ui';
+import { ClientMark, logoOf, EmptyState, PillarDot, PlatformList, StatusBadge } from '../../components/ui';
 import { InAppLink } from '../../components/DriveViewer';
 import { textOn } from '../../lib/theme';
 
@@ -92,7 +92,7 @@ function PostPreview({ post, client, isAdmin, onOpen }) {
         {/* how it will read */}
         <div className="min-w-0 rounded-xl border border-slate-200 bg-white">
           <div className="flex items-center gap-2.5 border-b border-slate-100 px-3.5 py-2.5">
-            {client.logoUrl ? (
+            {logoOf(client) ? (
               <ClientMark client={client} size="h-8 w-8" />
             ) : (
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold" style={{ background: client.brandColor, color: textOn(client.brandColor) }}>

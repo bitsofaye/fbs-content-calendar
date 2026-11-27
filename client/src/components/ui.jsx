@@ -82,10 +82,21 @@ export function BrandDot({ client, className = 'h-2.5 w-2.5' }) {
 }
 
 /** A client's logo; their brand-colour dot when there is no logo or it fails to load. */
+// FBS always shows the same round globe mark (the one beside "Content Calendar" in the sidebar), whatever logo is saved on its client record
+export const FBS_MARK = '/brand/fbs-mark.png';
+export const logoOf = (client) => (client?.slug === 'fbs' ? FBS_MARK : client?.logoUrl || null);
+
 export function ClientMark({ client, size = 'h-5 w-5' }) {
   const [broken, setBroken] = useState(false);
-  const src = client?.logoUrl;
+  const src = logoOf(client);
   useEffect(() => setBroken(false), [src]);
+  if (src === FBS_MARK) {
+    return (
+      <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#fff] ring-1 ring-slate-200 ${size}`}>
+        <img src={FBS_MARK} alt="" className="h-3/4 w-3/4 object-contain" />
+      </span>
+    );
+  }
   if (src && !broken) {
     return (
       <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-[#fff] ring-1 ring-slate-200 ${size}`}>

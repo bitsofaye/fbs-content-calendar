@@ -10,7 +10,7 @@ import { CALENDAR_PAGES, calendarPagePath, openClientSwitcher, usePins } from '.
 import { HOME_SLUG, useWorkspace } from '../lib/workspace';
 import ClientSwitcher from './ClientSwitcher';
 import { DriveViewerHost } from './DriveViewer';
-import { ClientMark } from './ui';
+import { ClientMark, FBS_MARK, logoOf } from './ui';
 import { textOn, useBrandTheme } from '../lib/theme';
 import { useTheme } from '../lib/darkMode';
 
@@ -52,7 +52,7 @@ function CalendarCard({ client, clients, pins }) {
         <Link to={calendarPagePath(client.slug, page)} className="min-w-0 flex-1 py-3 pr-1 pl-4" title={`Open ${client.name} · ${pageLabel}`}>
           <div className="eyebrow">{client.slug === 'fbs' ? 'FBS calendar' : 'Client calendar'}</div>
           <div className="mt-1 flex items-start gap-2">
-            {client.logoUrl && <ClientMark client={client} size="h-7 w-7" />}
+            {logoOf(client) && <ClientMark client={client} size="h-7 w-7" />}
             <div className="min-w-0">
               <div className="text-sm leading-snug font-semibold break-words text-slate-800">{client.name}</div>
               {client.industry && <div className="text-[11px] text-slate-500">{client.industry}</div>}
@@ -246,7 +246,7 @@ function CalendarNav({ slug, isAdmin, clients, user }) {
         />
         <div className="eyebrow">{client?.slug === 'fbs' ? 'FBS calendar' : 'Client calendar'}</div>
         <div className="mt-1 flex items-start gap-2">
-          {client?.logoUrl && <ClientMark client={client} size="h-7 w-7" />}
+          {logoOf(client) && <ClientMark client={client} size="h-7 w-7" />}
           <div className="min-w-0">
             <div className="text-sm leading-snug font-semibold break-words text-slate-800">{name}</div>
             {client?.industry && <div className="text-[11px] text-slate-500">{client.industry}</div>}
@@ -333,7 +333,7 @@ function BrandHeader({ client }) {
     <div className="flex min-w-0 items-center gap-2.5">
       {fbs || client.logoUrl ? (
         <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#fff] shadow-sm ring-1 ring-slate-200">
-          <img src={fbs ? '/brand/fbs-mark.png' : client.logoUrl} alt="" className={fbs ? 'h-6 w-6 object-contain' : 'h-full w-full object-contain'} />
+          <img src={fbs ? FBS_MARK : client.logoUrl} alt="" className={fbs ? 'h-3/4 w-3/4 object-contain' : 'h-full w-full object-contain'} />
         </span>
       ) : (
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold shadow-sm" style={{ background: color, color: textOn(color) }}>
