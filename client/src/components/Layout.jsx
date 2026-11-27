@@ -237,14 +237,14 @@ function CalendarNav({ slug, isAdmin, clients, user }) {
       {/* FBS team: the card's arrow drops down every other calendar to switch to */}
       {isAdmin && client ? (
         <CalendarCard client={client} clients={clients} pins={pinStore} />
-      ) : (
+      ) : isAdmin ? (
       <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50 py-3 pr-3 pl-4">
         <span
           aria-hidden
           className="absolute inset-y-0 left-0 w-1"
           style={{ background: `linear-gradient(${client?.brandColor || '#cbd5e1'} 50%, ${client?.secondaryColor || client?.brandColor || '#cbd5e1'} 50%)` }}
         />
-        <div className="eyebrow">{isAdmin ? (client?.slug === 'fbs' ? 'FBS calendar' : 'Client calendar') : 'My calendar'}</div>
+        <div className="eyebrow">{client?.slug === 'fbs' ? 'FBS calendar' : 'Client calendar'}</div>
         <div className="mt-1 flex items-start gap-2">
           {client?.logoUrl && <ClientMark client={client} size="h-7 w-7" />}
           <div className="min-w-0">
@@ -253,7 +253,7 @@ function CalendarNav({ slug, isAdmin, clients, user }) {
           </div>
         </div>
       </div>
-      )}
+      ) : null}
       <CalendarLinks slug={slug} showBoard={isAdmin} ideaAlerts={ideaAlerts} />
     </>
   );
@@ -313,20 +313,13 @@ function AdminNav({ user, clients, onNavigate }) {
   );
 }
 
-// Client login, outside the calendar: their overview and approvals, and the way into their calendar
+// Client login, outside the calendar: the same buttons as inside it (Dashboard, Approvals, What's today, Plan, Ideas & files, Report)
 function ClientNav({ client, clientId }) {
   if (!client?.slug) return null;
   return (
     <>
       <MainLinks clientId={clientId} />
-      <TodayLink slug={client.slug} />
-      <div>
-        <div className={sectionCls}>My calendar</div>
-        <NavLink to={`/c/${client.slug}?view=daily`} className={navCls}>
-          <ClientMark client={client} />
-          <span className="min-w-0 text-[13px] leading-snug break-words">{client.name}</span>
-        </NavLink>
-      </div>
+      <CalendarLinks slug={client.slug} showBoard={false} />
     </>
   );
 }

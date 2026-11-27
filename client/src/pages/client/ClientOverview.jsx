@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BarChart3, CalendarClock, CalendarRange, CheckCircle2, Clock, Inbox, ListChecks, Lightbulb, Plus, Sparkles } from 'lucide-react';
+import { BarChart3, CalendarClock, CalendarRange, CheckCircle2, Clock, Inbox, ListChecks, Lightbulb, Sparkles } from 'lucide-react';
 import { useClientDashboard, usePosts, useThemes } from '../../api/hooks';
 import { formatDate, monthBounds, monthKey, monthLabel, todayISO } from '../../lib/dates';
 import { EmptyState, fmtNumber, FullPageSpinner, KpiTile, PageHeader } from '../../components/ui';
@@ -57,11 +57,6 @@ export default function ClientOverview() {
         eyebrow={`Dashboard · ${monthLabel(month)}`}
         title={`Good day, ${user.name.split(' ')[0]}`}
         description={`Your ${client.name} content calendar with FBS.`}
-        actions={
-          <button className="btn-primary" onClick={() => setDraft({ date: today, status: 'IN_PROGRESS' })}>
-            <Plus className="h-4 w-4" /> New post
-          </button>
-        }
       />
 
       {/* the headline: today's posts, first thing after signing in */}

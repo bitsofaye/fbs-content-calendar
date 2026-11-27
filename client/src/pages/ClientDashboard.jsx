@@ -122,7 +122,7 @@ export default function ClientDashboard() {
   const showActions = view === 'calendar' || view === 'sheet';
   const showMonth = view === 'calendar' || view === 'sheet' || view === 'board';
 
-  const shared = { client, posts, ideas, month, day, isAdmin, canCreate: true, onOpen: openPost, onCreate: newPost, setDay: (dd) => update({ day: dd, month: monthKey(dd) }), loading: postsQ.isFetching };
+  const shared = { client, posts, ideas, month, day, isAdmin, canCreate: isAdmin, onOpen: openPost, onCreate: newPost, setDay: (dd) => update({ day: dd, month: monthKey(dd) }), loading: postsQ.isFetching };
 
   return (
     <div className="flex min-h-full flex-col">
@@ -166,7 +166,7 @@ export default function ClientDashboard() {
           ) : <div className="hidden sm:block" />}
 
           <div className="flex items-center gap-2 sm:justify-end">
-            {showActions && (
+            {showActions && isAdmin && (
               <button className="btn-primary" onClick={() => newPost()}>
                 <Plus className="h-4 w-4" /> New post
               </button>
