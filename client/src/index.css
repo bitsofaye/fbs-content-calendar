@@ -265,3 +265,9 @@ html.dark img {
   from { opacity: 0; transform: scale(0.92); }
   to { opacity: 1; transform: scale(1); }
 }
+
+/* the countdown bar on the "you switched calendars" notice */
+@keyframes notice-timer {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}

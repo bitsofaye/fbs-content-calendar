@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import toast from 'react-hot-toast';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
   BarChart3, CalendarCheck, CalendarDays, CalendarRange, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Clock, Columns3, Eye, Lightbulb, ListChecks, Plus,
@@ -20,6 +19,7 @@ import DailyView from './views/DailyView';
 import BoardView from './views/BoardView';
 import IdeasView from './views/IdeasView';
 import { askConfirm } from '../components/ConfirmDialog';
+import CalendarSwitchNotice from '../components/CalendarSwitchNotice';
 
 const VIEWS = [
   { id: 'daily', label: "What's today", icon: Rows3 },
@@ -44,6 +44,8 @@ export default function ClientDashboard() {
   const calMode = sp.get('cal') || 'month';
   const openPostId = sp.get('post');
   const [draft, setDraft] = useState(null);
+  const [switched, setSwitched] = useState(null); // the client just switched to: shows the notice in the middle
+  const closeSwitched = useCallback(() => setSwitched(null), []);
   const [showDetails, setShowDetails] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showAllAwaiting, setShowAllAwaiting] = useState(false);
@@ -126,7 +128,7 @@ export default function ClientDashboard() {
       /* storage blocked: announce every time */
     }
     if (last === client.id) return;
-    toast(`You are now viewing ${client.name}’s calendar`, { id: 'viewing-client', icon: '📅', duration: 3500 });
+    setSwitched(client);
   }, [isAdmin, client]);
 
   if (isLoading) return <FullPageSpinner />;
@@ -399,6 +401,7 @@ export default function ClientDashboard() {
         />
       )}
       {isAdmin && genOpen && <GenerateContentModal open={genOpen} onClose={() => setGenOpen(false)} client={client} day={day} month={month} />}
+      {switched && <CalendarSwitchNotice key={switched.id} client={switched} onClose={closeSwitched} />}
     </div>
   );
 }
