@@ -7,6 +7,7 @@ import { WEEKDAYS } from '../../lib/constants';
 import { monthName } from '../../lib/dates';
 import { Spinner } from '../../components/ui';
 import EmojiPicker from '../../components/EmojiPicker';
+import { askConfirm } from '../../components/ConfirmDialog';
 
 const PILLAR_KEYS = ['pillars', 'client', 'posts', 'dashboard'];
 
@@ -49,7 +50,7 @@ function PillarRow({ pillar, f, setF }) {
           </button>
           <button
             className="btn-ghost px-2 text-red-600"
-            onClick={() => confirm(`Delete pillar "${pillar.name}"? ${pillar._count?.posts || 0} posts become uncategorized.`) && del.mutate()}
+            onClick={async () => (await askConfirm(`Delete pillar "${pillar.name}"? ${pillar._count?.posts || 0} posts become uncategorized.`)) && del.mutate()}
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -83,7 +84,7 @@ function ThemeRow({ clientId, year, month, theme }) {
         >
           <Save className="h-4 w-4" />
         </button>
-        {theme && <button className="btn-ghost px-2 text-red-600" title="Remove theme" onClick={() => confirm(`Remove the ${monthName(month)} theme?`) && del.mutate()}><Trash2 className="h-4 w-4" /></button>}
+        {theme && <button className="btn-ghost px-2 text-red-600" title="Remove theme" onClick={async () => (await askConfirm(`Remove the ${monthName(month)} theme?`)) && del.mutate()}><Trash2 className="h-4 w-4" /></button>}
       </div>
       {open && (
         <div className="mt-2 ml-27 grid gap-2 sm:grid-cols-2">
@@ -176,10 +177,10 @@ export default function PillarsPage() {
               className="btn-ghost text-red-600"
               title={`Delete every pillar of ${clientName}`}
               disabled={delPillars.isPending}
-              onClick={() =>
-                confirm(
+              onClick={async () =>
+                (await askConfirm(
                   `Delete all ${pillars.length} pillars of ${clientName}?${postsWithPillar ? ` ${postsWithPillar} posts become uncategorized.` : ''} This cannot be undone.`,
-                ) && delPillars.mutate()
+                )) && delPillars.mutate()
               }
             >
               <Trash2 className="h-4 w-4" /> {delPillars.isPending ? 'Deleting…' : 'Delete all'}
@@ -278,7 +279,7 @@ export default function PillarsPage() {
               className="btn-ghost ml-auto text-red-600"
               title={`Delete every ${year} theme of ${clientName}`}
               disabled={delThemes.isPending}
-              onClick={() => confirm(`Delete all ${themes.length} monthly themes of ${clientName} for ${year}? This cannot be undone.`) && delThemes.mutate()}
+              onClick={async () => (await askConfirm(`Delete all ${themes.length} monthly themes of ${clientName} for ${year}? This cannot be undone.`)) && delThemes.mutate()}
             >
               <Trash2 className="h-4 w-4" /> {delThemes.isPending ? 'Deleting…' : `Delete all ${year}`}
             </button>

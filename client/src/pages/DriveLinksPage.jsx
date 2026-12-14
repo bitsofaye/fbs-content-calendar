@@ -7,6 +7,7 @@ import { useAdminMutation, useClient, useDriveLinks } from '../api/hooks';
 import { api } from '../lib/api';
 import { driveInfo, opensInApp } from '../lib/drive';
 import { EmptyState, FullPageSpinner, Spinner } from '../components/ui';
+import { askConfirm } from '../components/ConfirmDialog';
 
 const isLink = (s) => /^https?:\/\/\S+$/i.test(String(s || '').trim());
 
@@ -130,7 +131,7 @@ function LinkCard({ link, canChange, text }) {
             title="Remove"
             aria-label="Remove"
             disabled={del.isPending}
-            onClick={() => confirm(`Remove “${link.title}”? Only the link is removed; the file or page itself is not touched.`) && del.mutate()}
+            onClick={async () => (await askConfirm(`Remove “${link.title}”? Only the link is removed; the file or page itself is not touched.`)) && del.mutate()}
           >
             <Trash2 className="h-4 w-4" />
           </button>

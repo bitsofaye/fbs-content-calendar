@@ -2,9 +2,10 @@
 // which platforms and pillars. For FBS and for client logins.
 import { useState } from 'react';
 import { ChevronDown, ClipboardList } from 'lucide-react';
-import { useClientDashboard } from '../api/hooks';
+import { useClientDashboard, usePosts } from '../api/hooks';
 import { PLACEMENT, STATUSES } from '../lib/constants';
-import { fmtNumber, Spinner } from './ui';
+import { fmtNumber, Modal, Spinner } from './ui';
+import PostRow from './PostRow';
 import PillarMix from './PillarMix';
 import RangePicker, { defaultPeriod, periodRange } from './RangePicker';
 
@@ -25,8 +26,9 @@ const readOpen = () => {
   }
 };
 
-export default function PostsRecap({ client }) {
+export default function PostsRecap({ client, onOpen }) {
   const [open, setOpen] = useState(readOpen);
+  const [listing, setListing] = useState(null); // null | 'all' | a phase id: the box clicked
   const [period, setPeriod] = useState(() => defaultPeriod('month'));
   const range = periodRange(period);
   const { data: d, isFetching } = useClientDashboard(open ? client.id : null, { from: range.from, to: range.to });
@@ -72,9 +74,9 @@ export default function PostsRecap({ client }) {
           ) : (
             <>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                <Stat label="Total posts" value={total} strong />
+                <Stat label="Total posts" value={total} strong onClick={() => setListing('all')} />
                 {PHASES.map((p) => (
-                  <Stat key={p.id} label={p.label} value={phaseCounts[p.id]} color={p.color} />
+                  <Stat key={p.id} label={p.label} value={phaseCounts[p.id]} color={p.color} onClick={phaseCounts[p.id] ? () => setListing(p.id) : undefined} />
                 ))}
               </div>
               {/* the share of each phase as one bar */}
@@ -114,18 +116,68 @@ export default function PostsRecap({ client }) {
           )}
         </div>
       )}
+      {listing && (
+        <RecapList
+          client={client}
+          range={range}
+          phase={PHASES.find((p) => p.id === listing)}
+          onClose={() => setListing(null)}
+          onOpen={
+            onOpen &&
+            ((p) => {
+              setListing(null);
+              onOpen(p);
+            })
+          }
+        />
+      )}
     </section>
   );
 }
 
-function Stat({ label, value, color, strong }) {
+// The posts behind one recap box, as a list; clicking a post opens it.
+function RecapList({ client, range, phase, onClose, onOpen }) {
+  const statuses = phase ? STATUSES.filter((s) => s.phase === phase.id).map((s) => s.value).join(',') : undefined;
+  const { data: posts, isLoading } = usePosts({ clientId: client.id, from: range.from, to: range.to, status: statuses });
+  const rows = (posts || []).map((p) => ({ ...p, client: p.client || client }));
   return (
-    <div className={`rounded-lg border px-3 py-2 ${strong ? 'border-brand-200 bg-brand-50' : 'border-slate-200'}`}>
+    <Modal
+      open
+      wide
+      onClose={onClose}
+      title={
+        <span className="flex items-center gap-2">
+          {phase && <span className="h-2.5 w-2.5 rounded-full" style={{ background: phase.color }} />}
+          {phase ? phase.label : 'All posts'} · {range.label}
+          {posts && <span className="text-sm font-normal text-slate-500">({rows.length})</span>}
+        </span>
+      }
+    >
+      {isLoading ? (
+        <div className="flex justify-center py-6"><Spinner className="h-5 w-5" /></div>
+      ) : !rows.length ? (
+        <p className="py-4 text-center text-sm text-slate-500">No posts here.</p>
+      ) : (
+        <ul className="-mx-5 -my-4 max-h-[65vh] divide-y divide-slate-100 overflow-y-auto">
+          {rows.map((p) => <PostRow key={p.id} post={p} onOpen={onOpen} />)}
+        </ul>
+      )}
+    </Modal>
+  );
+}
+
+function Stat({ label, value, color, strong, onClick }) {
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag
+      {...(onClick ? { type: 'button', onClick, title: `See the ${value} post${value === 1 ? '' : 's'}` } : {})}
+      className={`rounded-lg border px-3 py-2 text-left ${strong ? 'border-brand-200 bg-brand-50' : 'border-slate-200'} ${onClick ? 'cursor-pointer transition hover:border-brand-400 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-brand-500' : ''}`}
+    >
       <div className="flex items-start gap-1.5 text-[11px] leading-tight text-slate-500">
         {color && <span className="mt-[3px] h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />}
         <span>{label}</span>
       </div>
-      <div className={`text-xl font-semibold tabular-nums ${strong ? 'text-brand-700' : 'text-slate-800'}`}>{value}</div>
-    </div>
+      <div className={`text-xl font-semibold tabular-nums ${strong ? 'text-brand-700' : 'text-slate-800'} ${onClick ? 'underline decoration-dotted decoration-slate-300 underline-offset-4' : ''}`}>{value}</div>
+    </Tag>
   );
 }

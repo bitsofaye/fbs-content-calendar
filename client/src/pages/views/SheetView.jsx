@@ -9,6 +9,7 @@ import { InAppLink } from '../../components/DriveViewer';
 import { useAuth } from '../../context/AuthContext';
 import { useStatusChange } from '../../components/StatusChange';
 import { REVIEW_STATUSES, statusBlock } from '../../lib/workflow';
+import { askConfirm } from '../../components/ConfirmDialog';
 
 // ---------- batching save queue: many quick edits → one /posts/bulk request ----------
 function useSaveQueue() {
@@ -397,12 +398,12 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
   const busy = archive.isPending || remove.isPending;
   const doArchive = async () => {
     const restoring = showArchived;
-    if (!restoring && !confirm(`Archive ${n} post${n === 1 ? '' : 's'}? They will be hidden from the calendar, dashboards and approvals. You can restore them from "Show archived".`)) return;
+    if (!restoring && !(await askConfirm(`Archive ${n} post${n === 1 ? '' : 's'}? They will be hidden from the calendar, dashboards and approvals. You can restore them from "Show archived".`))) return;
     await archive.mutateAsync({ ids, archived: !restoring });
     setSelected(new Set());
   };
   const doDelete = async () => {
-    if (!confirm(`Permanently delete ${n} post${n === 1 ? '' : 's'}, with their comments and history? This cannot be undone.`)) return;
+    if (!(await askConfirm(`Permanently delete ${n} post${n === 1 ? '' : 's'}, with their comments and history? This cannot be undone.`))) return;
     await remove.mutateAsync(ids);
     setSelected(new Set());
   };

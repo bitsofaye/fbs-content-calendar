@@ -573,4 +573,30 @@ router.post('/:id/comments', validate(commentSchema), async (req, res) => {
   later(() => emailNotices(people.map((u) => ({ postId: post.id, userId: req.user.id, action: 'MENTIONED', meta: { userId: u.id, excerpt } }))));
 });
 
+// Edit / delete a comment: the person who wrote it can edit it; they or the FBS team can delete it
+async function loadComment(req) {
+  const post = await loadPost(req.params.id, req.user);
+  const comment = await prisma.comment.findFirst({ where: { id: req.params.commentId, postId: post.id } });
+  if (!comment) throw notFound('Comment not found');
+  return comment;
+}
+
+router.patch('/:id/comments/:commentId', validate(z.object({ body: z.string().trim().min(1).max(5000) })), async (req, res) => {
+  const found = await loadComment(req);
+  if (found.userId !== req.user.id) throw forbidden('You can only edit your own comments');
+  const comment = await prisma.comment.update({
+    where: { id: found.id },
+    data: { body: req.valid.body.body, editedAt: new Date() },
+    include: { user: { select: { id: true, name: true, role: true } } },
+  });
+  res.json({ comment });
+});
+
+router.delete('/:id/comments/:commentId', async (req, res) => {
+  const found = await loadComment(req);
+  if (found.userId !== req.user.id && req.user.role !== 'ADMIN') throw forbidden('You can only delete your own comments');
+  await prisma.comment.delete({ where: { id: found.id } });
+  res.json({ ok: true });
+});
+
 export default router;

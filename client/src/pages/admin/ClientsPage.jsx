@@ -5,6 +5,7 @@ import { useAdminMutation, useClients, useClientTrash } from '../../api/hooks';
 import { api } from '../../lib/api';
 import { ClientMark, FullPageSpinner, Modal, Spinner } from '../../components/ui';
 import { formatDate } from '../../lib/dates';
+import { askConfirm } from '../../components/ConfirmDialog';
 
 const blank = { name: '', slug: '', brandColor: '#921259', secondaryColor: '', industry: '', logoUrl: '' };
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -219,8 +220,8 @@ function TrashList() {
                     <button
                       className="btn-ghost px-2.5 py-1 text-xs text-red-600"
                       disabled={purge.isPending}
-                      onClick={() =>
-                        confirm(`Delete ${c.name} for good now? Its ${c._count.posts} posts, pillars, Drive links and client logins are removed. This cannot be undone.`) &&
+                      onClick={async () =>
+                        (await askConfirm(`Delete ${c.name} for good now? Its ${c._count.posts} posts, pillars, Drive links and client logins are removed. This cannot be undone.`)) &&
                         purge.mutate(c)
                       }
                     >
@@ -321,7 +322,7 @@ export default function ClientsPage() {
                     <button
                       className="btn-ghost px-2"
                       title={c.active ? 'Archive' : 'Restore'}
-                      onClick={() => (c.active ? confirm(`Archive ${c.name}? Its calendar is kept but hidden.`) && toggle.mutate(c) : toggle.mutate(c))}
+                      onClick={async () => (c.active ? (await askConfirm(`Archive ${c.name}? Its calendar is kept but hidden.`)) && toggle.mutate(c) : toggle.mutate(c))}
                     >
                       {c.active ? <Archive className="h-4 w-4" /> : <ArchiveRestore className="h-4 w-4" />}
                     </button>
@@ -329,8 +330,8 @@ export default function ClientsPage() {
                       className="btn-ghost px-2 text-red-600"
                       title="Delete (kept in the Trash for 30 days)"
                       disabled={moveToTrash.isPending}
-                      onClick={() =>
-                        confirm(`Delete ${c.name}? It moves to the Trash: its calendar is hidden and its logins can’t sign in. You can restore it within 30 days; after that it is deleted for good.`) &&
+                      onClick={async () =>
+                        (await askConfirm(`Delete ${c.name}? It moves to the Trash: its calendar is hidden and its logins can’t sign in. You can restore it within 30 days; after that it is deleted for good.`)) &&
                         moveToTrash.mutate(c)
                       }
                     >

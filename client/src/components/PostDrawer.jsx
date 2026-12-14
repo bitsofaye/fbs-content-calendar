@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AtSign, Check, Copy, ExternalLink, FolderOpen, MessageSquare, RotateCcw, Send, Trash2, X, XCircle } from 'lucide-react';
+import { AtSign, Check, Copy, ExternalLink, FolderOpen, MessageSquare, Pencil, RotateCcw, Send, Trash2, X, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
-  useAddComment, useCreatePost, useDeletePost, useDuplicatePost, useMetricsStatus, usePost, useSubmitPost, useSyncPostMetrics, useUpdatePost, useUserOptions,
+  useAddComment, useCreatePost, useDeleteComment, useEditComment, useDeletePost, useDuplicatePost, useMetricsStatus, usePost, useSubmitPost, useSyncPostMetrics, useUpdatePost, useUserOptions,
 } from '../api/hooks';
 import { BOOSTS, FEEDBACK, FORMATS, PLACEMENTS, STATUSES, STATUS } from '../lib/constants';
 import { formatDate, formatDateTime } from '../lib/dates';
@@ -13,6 +13,7 @@ import { InAppLink } from './DriveViewer';
 import { useStatusChange } from './StatusChange';
 import { canReviewPost, REVIEW_STATUSES, statusBlock } from '../lib/workflow';
 import { deepen } from '../lib/theme';
+import { askConfirm } from './ConfirmDialog';
 
 const EMPTY = {
   title: '', date: '', time: '', status: 'IN_PROGRESS', kind: 'ORGANIC', pillarId: '', placements: ['FB_POST', 'IG_POST', 'LINKEDIN_POST'],
@@ -232,7 +233,84 @@ function CommentBox({ post, people, me }) {
   );
 }
 
-function Discussion({ post, people, me }) {
+// One comment. Its author can edit it; its author or the FBS team can delete it.
+function Comment({ c, post, people, me, isAdmin }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(c.body);
+  const edit = useEditComment();
+  const del = useDeleteComment();
+  const mine = c.user.id === me;
+  const canDelete = mine || isAdmin;
+
+  const save = async (e) => {
+    e?.preventDefault();
+    if (!text.trim()) return;
+    if (text.trim() !== c.body) await edit.mutateAsync({ id: post.id, commentId: c.id, body: text });
+    setEditing(false);
+  };
+  const cancel = () => {
+    setText(c.body);
+    setEditing(false);
+  };
+  const remove = async () => {
+    const who = mine ? 'your comment' : `${c.user.name}’s comment`;
+    if (!(await askConfirm({ title: 'Delete this comment?', message: `This removes ${who} for everyone. It cannot be undone.`, confirmLabel: 'Delete comment' }))) return;
+    await del.mutateAsync({ id: post.id, commentId: c.id });
+  };
+
+  return (
+    <div className={`group rounded-lg px-3 py-2 text-sm ${c.user.role === 'CLIENT' ? 'bg-amber-50' : 'bg-slate-100'}`}>
+      <div className="mb-0.5 flex items-center justify-between gap-2 text-xs text-slate-500">
+        <span className="font-medium text-slate-700">
+          {c.user.name} {c.user.role === 'CLIENT' && <span className="font-normal text-amber-700">· client</span>}
+        </span>
+        <span className="flex items-center gap-1">
+          <span>{formatDateTime(c.createdAt)}{c.editedAt && <span title={`Edited ${formatDateTime(c.editedAt)}`}> · edited</span>}</span>
+          {!editing && (mine || canDelete) && (
+            <span className="flex items-center opacity-60 transition group-hover:opacity-100 focus-within:opacity-100">
+              {mine && (
+                <button type="button" className="cursor-pointer rounded p-1 hover:bg-white hover:text-brand-700" title="Edit comment" aria-label="Edit comment" onClick={() => setEditing(true)}>
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {canDelete && (
+                <button type="button" className="cursor-pointer rounded p-1 hover:bg-white hover:text-red-600" title="Delete comment" aria-label="Delete comment" disabled={del.isPending} onClick={remove}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </span>
+          )}
+        </span>
+      </div>
+      {editing ? (
+        <form onSubmit={save} className="mt-1">
+          <textarea
+            className="input min-h-[60px] w-full"
+            rows={3}
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                cancel();
+              }
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save(e);
+            }}
+          />
+          <div className="mt-1.5 flex justify-end gap-1.5">
+            <button type="button" className="btn-secondary px-2.5 py-1 text-xs" onClick={cancel}>Cancel</button>
+            <button className="btn-primary px-2.5 py-1 text-xs" disabled={edit.isPending || !text.trim()}>{edit.isPending ? 'Saving…' : 'Save'}</button>
+          </div>
+        </form>
+      ) : (
+        <p className="whitespace-pre-wrap text-slate-700"><CommentBody body={c.body} people={people} /></p>
+      )}
+    </div>
+  );
+}
+
+function Discussion({ post, people, me, isAdmin }) {
   const ACTION_LABEL = {
     CREATED: 'created the post', UPDATED: 'edited', STATUS_CHANGED: 'changed status', RESCHEDULED: 'rescheduled', SUBMITTED: 'sent for approval',
     APPROVED: 'approved', CHANGES_REQUESTED: 'requested changes', REJECTED: 'rejected', IMPORTED: 'imported',
@@ -243,17 +321,7 @@ function Discussion({ post, people, me }) {
         <h3 className="mb-2 text-sm font-medium text-slate-700">Comments</h3>
         <div className="space-y-2">
           {post.commentList?.length ? (
-            post.commentList.map((c) => (
-              <div key={c.id} className={`rounded-lg px-3 py-2 text-sm ${c.user.role === 'CLIENT' ? 'bg-amber-50' : 'bg-slate-100'}`}>
-                <div className="mb-0.5 flex justify-between text-xs text-slate-500">
-                  <span className="font-medium text-slate-700">
-                    {c.user.name} {c.user.role === 'CLIENT' && <span className="font-normal text-amber-700">· client</span>}
-                  </span>
-                  <span>{formatDateTime(c.createdAt)}</span>
-                </div>
-                <p className="whitespace-pre-wrap text-slate-700"><CommentBody body={c.body} people={people} /></p>
-              </div>
-            ))
+            post.commentList.map((c) => <Comment key={c.id} c={c} post={post} people={people} me={me} isAdmin={isAdmin} />)
           ) : (
             <p className="text-sm text-slate-500">No comments yet.</p>
           )}
@@ -329,8 +397,8 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
   // FBS edits anything; a client can add posts and edit the ones they added while still Idea / In progress
   const canEdit = isAdmin || isNew || (post ? post.createdById === user.id && ['IDEA', 'IN_PROGRESS'].includes(post.status) : false);
   const dirty = canEdit && JSON.stringify(form) !== snapshot;
-  const requestClose = () => {
-    if (dirty && !confirm('You have unsaved changes. Close without saving?')) return;
+  const requestClose = async () => {
+    if (dirty && !(await askConfirm({ title: 'Unsaved changes', message: 'You have unsaved changes. Close without saving?', confirmLabel: 'Close without saving', tone: 'warning' }))) return;
     onClose();
   };
 
@@ -737,7 +805,7 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
                 </div>
               )}
 
-              {tab === 'discussion' && post && <div className="max-w-3xl"><Discussion post={post} people={people} me={user.id} /></div>}
+              {tab === 'discussion' && post && <div className="max-w-3xl"><Discussion post={post} people={people} me={user.id} isAdmin={isAdmin} /></div>}
             </>
           )}
           </div>
@@ -751,7 +819,7 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
                   className="btn-ghost text-red-600"
                   title="Delete"
                   onClick={async () => {
-                    if (!confirm('Delete this post? This cannot be undone.')) return;
+                    if (!(await askConfirm({ title: 'Delete this post?', message: 'This cannot be undone.', confirmLabel: 'Delete post' }))) return;
                     await del.mutateAsync(post.id);
                     onClose();
                   }}
@@ -767,8 +835,8 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
                   <button
                     className="btn-secondary"
                     disabled={submit.isPending}
-                    onClick={() => {
-                      if (!hasApprover && !confirm('No approver is set for this post, so it won’t show in anyone’s “My approvals”. Send it anyway?')) {
+                    onClick={async () => {
+                      if (!hasApprover && !(await askConfirm({ title: 'No approver set', message: 'No approver is set for this post, so it won’t show in anyone’s “My approvals”. Send it anyway?', confirmLabel: 'Send anyway', tone: 'warning' }))) {
                         setTab('details');
                         return;
                       }

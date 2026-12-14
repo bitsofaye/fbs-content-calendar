@@ -38,6 +38,11 @@ const brandBar = (c) => ({
 function CalendarCard({ client, clients, pins }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
+  // picking a calendar closes the list; the arrow opens it again
+  const collapse = () => {
+    setOpen(false);
+    setQ('');
+  };
   const page = pins.pageOf(client.id);
   const pageLabel = CALENDAR_PAGES.find((p) => p.id === page)?.label;
   const s = q.trim().toLowerCase();
@@ -51,7 +56,7 @@ function CalendarCard({ client, clients, pins }) {
     <div>
       <div className={`relative flex overflow-hidden rounded-xl border bg-slate-50 transition-colors ${open ? 'border-brand-200' : 'border-slate-200 hover:border-brand-200'}`}>
         <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={brandBar(client)} />
-        <Link to={calendarPagePath(client.slug, page)} className="min-w-0 flex-1 py-3 pr-1 pl-4" title={`Open ${client.name} · ${pageLabel}`}>
+        <Link to={calendarPagePath(client.slug, page)} onClick={collapse} className="min-w-0 flex-1 py-3 pr-1 pl-4" title={`Open ${client.name} · ${pageLabel}`}>
           <div className="eyebrow">{client.slug === 'fbs' ? 'FBS calendar' : 'Client calendar'}</div>
           <div className="mt-1 flex items-start gap-2">
             {logoOf(client) && <ClientMark client={client} size="h-7 w-7" />}
@@ -105,6 +110,7 @@ function CalendarCard({ client, clients, pins }) {
                   <div className="flex items-center gap-0.5">
                     <Link
                       to={calendarPagePath(c.slug, pins.pageOf(c.id))}
+                      onClick={collapse}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-[13px] text-slate-600 hover:bg-brand-50 hover:text-brand-700"
                       title={`Open ${c.name}`}
                     >

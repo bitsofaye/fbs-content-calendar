@@ -156,6 +156,10 @@ export const useReviewPost = () =>
   useApiMutation(async ({ id, ...body }) => (await api.post(`/posts/${id}/review`, body)).data.post, {
     success: (p) => (p.status === 'APPROVED' ? 'Approved ✔' : p.status === 'TO_EDIT' ? 'Changes requested' : 'Rejected'),
   });
+export const useEditComment = () =>
+  useApiMutation(async ({ id, commentId, body }) => (await api.patch(`/posts/${id}/comments/${commentId}`, { body })).data.comment, { success: 'Comment updated' });
+export const useDeleteComment = () =>
+  useApiMutation(async ({ id, commentId }) => (await api.delete(`/posts/${id}/comments/${commentId}`)).data, { success: 'Comment deleted' });
 export const useAddComment = () =>
   useApiMutation(async ({ id, body, mentions }) => (await api.post(`/posts/${id}/comments`, { body, mentions })).data, {
     success: (d) => (d.mentioned ? `Comment sent · ${d.mentioned} ${d.mentioned === 1 ? 'person' : 'people'} notified` : undefined),

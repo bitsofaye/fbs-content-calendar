@@ -5,6 +5,7 @@ import { useAdminMutation, useClients, useUsers } from '../../api/hooks';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
 import { FullPageSpinner, Modal } from '../../components/ui';
+import { askConfirm } from '../../components/ConfirmDialog';
 
 function UserForm({ initial, clients, onClose }) {
   const isNew = !initial?.id;
@@ -164,7 +165,7 @@ export default function UsersPage() {
                       <button
                         className="btn-ghost px-2"
                         title={u.active ? 'Disable this login' : 'Enable this login'}
-                        onClick={() => (!u.active || confirm(`Disable ${u.name}? They won't be able to sign in until you enable them again. Nothing is deleted.`)) && toggle.mutate(u)}
+                        onClick={async () => (!u.active || (await askConfirm(`Disable ${u.name}? They won't be able to sign in until you enable them again. Nothing is deleted.`))) && toggle.mutate(u)}
                       >
                         {u.active ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
                       </button>

@@ -19,6 +19,7 @@ import SheetView from './views/SheetView';
 import DailyView from './views/DailyView';
 import BoardView from './views/BoardView';
 import IdeasView from './views/IdeasView';
+import { askConfirm } from '../components/ConfirmDialog';
 
 const VIEWS = [
   { id: 'daily', label: "What's today", icon: Rows3 },
@@ -236,9 +237,9 @@ export default function ClientDashboard() {
                   <button
                     className="flex w-full cursor-pointer items-start gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-brand-50"
                     disabled={generate.isPending}
-                    onClick={(e) => {
+                    onClick={async () => {
                       setMoreOpen(false);
-                      if (confirm(`Create empty slots for every weekday pillar in ${monthLabel(month)}? Days that already have that pillar are skipped.`))
+                      if (await askConfirm(`Create empty slots for every weekday pillar in ${monthLabel(month)}? Days that already have that pillar are skipped.`))
                         generate.mutate({ clientId: client.id, year: bounds.year, month: bounds.month });
                     }}
                   >
@@ -323,7 +324,7 @@ export default function ClientDashboard() {
           </div>
         )}
 
-        {view !== 'ideas' && <PostsRecap client={client} />}
+        {view !== 'ideas' && <PostsRecap client={client} onOpen={openPost} />}
 
         {/* filters */}
         <div className="flex flex-wrap items-center gap-2">
