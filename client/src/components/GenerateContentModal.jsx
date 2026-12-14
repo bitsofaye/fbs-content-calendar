@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CalendarDays, CalendarRange, Check, ChevronDown, ChevronRight, ClipboardCopy, ExternalLink, RefreshCw, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle, ArrowLeft, CalendarDays, CalendarRange, Check, ChevronDown, ChevronRight, ClipboardCopy, ExternalLink, FileText, Folder,
+  FolderOpen, Image as ImageIcon, Link2, Paperclip, Plus, RefreshCw, Sparkles, X,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
-import { useContentRequest, useGenerateContent, useGenerateStatus, usePillars, useReadClaudeReply, useSaveGeneratedContent } from '../api/hooks';
+import { useContentRequest, useDriveLinks, useGenerateContent, useGenerateStatus, usePillars, useReadClaudeReply, useSaveGeneratedContent } from '../api/hooks';
+import { MAX_FILES, readReferenceFiles, sizeLabel } from '../lib/referenceFiles';
 import { PLACEMENTS } from '../lib/constants';
 import { formatDate, monthBounds, monthLabel, weekOf } from '../lib/dates';
 import { Modal, PillarDot, PlacementChips, Spinner } from './ui';
@@ -20,6 +24,7 @@ const DEFAULT_BRIEF = {
   customGoal: '',
   audience: '',
   tone: TONES[0],
+  customTone: '',
   language: LANGUAGES[0],
   placements: ['FB_POST', 'IG_POST'],
   cta: '',
@@ -68,6 +73,20 @@ export default function GenerateContentModal({ open, onClose, client, day, month
   const apiReady = Boolean(status?.api);
   const { data: pillars = [] } = usePillars(client.id);
   const hasPillarDays = pillars.some((p) => p.active && p.weekday !== null && p.weekday !== undefined);
+  // reference material: links to read, Drive folders, files from the computer
+  const [refLinks, setRefLinks] = useState(['']);
+  const [driveFolders, setDriveFolders] = useState([]);
+  const [refFiles, setRefFiles] = useState([]);
+  const [skipped, setSkipped] = useState([]);
+  const [readingFiles, setReadingFiles] = useState(false);
+  const [warnings, setWarnings] = useState([]);
+  const [refText, setRefText] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const [attachList, setAttachList] = useState([]);
+  const folderInput = useRef(null);
+  const filesInput = useRef(null);
+  const { data: savedLinks = [] } = useDriveLinks(open ? client.id : null, 'DRIVE');
+  const savedFolders = savedLinks.filter((l) => isDriveFolder(l.url));
 
   useEffect(() => {
     if (!open) return;
@@ -76,7 +95,49 @@ export default function GenerateContentModal({ open, onClose, client, day, month
     setResult(null);
     setReply('');
     setBrief(loadBrief(client.id));
+    setRefLinks(['']);
+    setDriveFolders([]);
+    setRefFiles([]);
+    setSkipped([]);
+    setWarnings([]);
+    setRefText('');
   }, [open, day, client.id]);
+
+  const addFiles = async (list) => {
+    if (!list?.length) return;
+    setReadingFiles(true);
+    try {
+      const { files, skipped: s } = await readReferenceFiles(list, refFiles);
+      setRefFiles((f) => [...f, ...files]);
+      setSkipped(s);
+      if (!files.length && !s.length) toast('Nothing new to attach');
+    } finally {
+      setReadingFiles(false);
+    }
+  };
+  const pickFiles = async (e) => {
+    const input = e.target;
+    await addFiles(input.files);
+    input.value = ''; // so the same folder can be picked again
+  };
+  // images pasted from the clipboard (screenshots, copied pictures) become attachments
+  const pasteImages = (e) => {
+    const imgs = [...(e.clipboardData?.items || [])].filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter(Boolean);
+    if (!imgs.length) return;
+    e.preventDefault();
+    const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
+    addFiles(imgs.map((f, i) => new File([f], `pasted-image-${stamp}${imgs.length > 1 ? `-${i + 1}` : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type })));
+  };
+  const dropFiles = (e) => {
+    e.preventDefault();
+    setDragging(false);
+    addFiles(e.dataTransfer?.files);
+  };
+  const typedLinks = refLinks.map((l) => l.trim()).filter(Boolean);
+  const badLink = typedLinks.find((l) => !/^https?:\/\/\S+\.\S+/i.test(l));
+  // a Drive folder link typed in the links box is read as a folder
+  const allFolders = [...new Set([...driveFolders, ...typedLinks.filter(isDriveFolder)])];
+  const pageLinks = typedLinks.filter((l) => !isDriveFolder(l));
 
   const range = useMemo(() => {
     if (scope === 'day') return { from: pickDay, to: pickDay, label: formatDate(pickDay, { withYear: true }) };
@@ -91,7 +152,8 @@ export default function GenerateContentModal({ open, onClose, client, day, month
   const set = (patch) => setBrief((b) => ({ ...b, ...patch }));
   const togglePlacement = (v) => set({ placements: brief.placements.includes(v) ? brief.placements.filter((x) => x !== v) : [...brief.placements, v] });
   const goal = brief.goal === 'Other' ? brief.customGoal.trim() : brief.goal;
-  const canGenerate = goal && brief.placements.length && !generate.isPending;
+  const tone = brief.tone === 'Other' ? brief.customTone.trim() : brief.tone;
+  const canGenerate = goal && tone && brief.placements.length && !generate.isPending && !badLink && !readingFiles && allFolders.length <= 3;
 
   const body = () => ({
     clientId: client.id,
@@ -102,15 +164,22 @@ export default function GenerateContentModal({ open, onClose, client, day, month
     placements: brief.placements,
     goal,
     audience: brief.audience,
-    tone: brief.tone,
+    tone,
     language: brief.language,
     cta: brief.cta,
     notes: brief.notes,
     avoid: brief.avoid,
     hashtags: brief.hashtags,
+    links: pageLinks,
+    folders: allFolders,
+    files: [
+      ...(refText.trim() ? [{ kind: 'text', name: 'Pasted reference text', text: refText.trim().slice(0, 60000) }] : []),
+      ...refFiles.map(({ size, ...f }) => f),
+    ],
   });
   const showDrafts = (r) => {
     setResult(r);
+    if (r.warnings) setWarnings(r.warnings);
     setKeep(new Set(r.drafts.map((_, i) => i)));
     setExpanded(null);
     setStep('review');
@@ -122,6 +191,8 @@ export default function GenerateContentModal({ open, onClose, client, day, month
     setMode('paste');
     const r = await request.mutateAsync(body());
     setRequestText(r.text);
+    setWarnings(r.warnings || []);
+    setAttachList(r.attach || []);
     setReply('');
     setStep('paste');
   };
@@ -135,7 +206,8 @@ export default function GenerateContentModal({ open, onClose, client, day, month
     }
   };
   // 2) read the reply pasted back
-  const readPasted = async () => showDrafts(await readReply.mutateAsync({ ...body(), reply }));
+  // (the reference material was already in the request; no need to send it again)
+  const readPasted = async () => showDrafts({ ...(await readReply.mutateAsync({ ...body(), links: [], folders: [], files: [], reply })), warnings: undefined });
 
   const run = async () => {
     saveBrief(client.id, brief);
@@ -260,7 +332,11 @@ export default function GenerateContentModal({ open, onClose, client, day, month
                 <span className="label">Tone of voice</span>
                 <select className="input" value={brief.tone} onChange={(e) => set({ tone: e.target.value })}>
                   {TONES.map((t) => <option key={t}>{t}</option>)}
+                  <option value="Other">Other…</option>
                 </select>
+                {brief.tone === 'Other' && (
+                  <input className="input mt-1.5" placeholder="Describe the tone, e.g. witty but respectful" value={brief.customTone} onChange={(e) => set({ customTone: e.target.value })} />
+                )}
               </label>
               <label className="block">
                 <span className="label">Language</span>
@@ -292,7 +368,7 @@ export default function GenerateContentModal({ open, onClose, client, day, month
               <input className="input" placeholder="e.g. Message us for a free consultation" value={brief.cta} onChange={(e) => set({ cta: e.target.value })} />
             </label>
             <label className="block">
-              <span className="label">Products, promos, events or messages to include (optional)</span>
+              <span className="label">Notes for the content (optional)</span>
               <textarea
                 className="input min-h-20"
                 placeholder="e.g. 10% off website packages until Nov 30; webinar on Dec 5; new FBS Pay feature"
@@ -311,9 +387,139 @@ export default function GenerateContentModal({ open, onClose, client, day, month
               The client’s pillars{pillars.length ? ` (${pillars.filter((p) => p.active).length})` : ''} and monthly theme are used automatically. Nothing is added until you review the drafts.
             </p>
           </section>
+
+          {/* 3. reference material */}
+          <section className="space-y-3">
+            <div>
+              <h3 className="font-semibold text-slate-800">3. Reference material (optional)</h3>
+              <p className="text-xs text-slate-500">Claude bases the posts on these: the facts, offers, products and style in them.</p>
+            </div>
+
+            <div>
+              <span className="label flex items-center gap-1.5"><Link2 className="h-3.5 w-3.5" /> Reference links</span>
+              <div className="space-y-1.5">
+                {refLinks.map((l, i) => (
+                  <div key={i} className="flex gap-1.5">
+                    <input
+                      className="input"
+                      type="url"
+                      inputMode="url"
+                      placeholder="https://… a website, article, product page or Google Doc"
+                      value={l}
+                      aria-label={`Reference link ${i + 1}`}
+                      onChange={(e) => setRefLinks((ls) => ls.map((x, j) => (j === i ? e.target.value : x)))}
+                    />
+                    {(refLinks.length > 1 || l) && (
+                      <button
+                        type="button"
+                        className="btn-ghost h-9 w-9 shrink-0 p-0"
+                        aria-label="Remove this link"
+                        onClick={() => setRefLinks((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ['']))}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {badLink && <p className="mt-1 text-xs text-red-600">“{badLink}” isn’t a full link. It should start with https://</p>}
+              {refLinks.length < 5 && (
+                <button type="button" className="btn-ghost mt-1 h-7 px-2 text-xs" onClick={() => setRefLinks((ls) => [...ls, ''])}>
+                  <Plus className="h-3.5 w-3.5" /> Add another link
+                </button>
+              )}
+              <p className="mt-1 text-xs text-slate-500">
+                Google Docs and Drive folders need to be shared as “Anyone with the link”. Facebook, Instagram and TikTok posts can’t be read from a link: paste their text in step 2 instead.
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-3 block">
+                <span className="label flex items-center gap-1.5"><FileText className="h-3.5 w-3.5" /> Paste reference text or images (optional)</span>
+                <textarea
+                  className="input min-h-24"
+                  placeholder="Paste an article, past captions, product details or a client's message. You can also paste a screenshot or image here (Ctrl+V)."
+                  value={refText}
+                  onChange={(e) => setRefText(e.target.value)}
+                  onPaste={pasteImages}
+                  maxLength={60000}
+                />
+              </label>
+              <span className="label flex items-center gap-1.5"><Paperclip className="h-3.5 w-3.5" /> Folder, files or images</span>
+              {savedFolders.length > 0 && (
+                <div className="mb-2">
+                  <p className="mb-1 text-xs text-slate-500">{client.name}’s Drive folders (from Ideas &amp; files):</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {savedFolders.map((f) => {
+                      const on = driveFolders.includes(f.url);
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => setDriveFolders((d) => (on ? d.filter((x) => x !== f.url) : [...d, f.url]))}
+                          className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${on ? 'border-brand-500 bg-brand-50 font-medium text-brand-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                        >
+                          {on ? <Check className="h-3 w-3" /> : <Folder className="h-3 w-3" />} {f.title}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              <div
+                tabIndex={0}
+                aria-label="Drop files here, or paste an image"
+                onPaste={pasteImages}
+                onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={dropFiles}
+                className={`flex flex-wrap items-center gap-2 rounded-lg border-2 border-dashed px-3 py-3 outline-none focus-visible:border-brand-500 ${dragging ? 'border-brand-500 bg-brand-50' : 'border-slate-200'}`}
+              >
+                <button type="button" className="btn-secondary" disabled={readingFiles || refFiles.length >= MAX_FILES} onClick={() => folderInput.current?.click()}>
+                  {readingFiles ? <Spinner className="h-4 w-4" /> : <FolderOpen className="h-4 w-4" />} Attach a folder
+                </button>
+                <button type="button" className="btn-secondary" disabled={readingFiles || refFiles.length >= MAX_FILES} onClick={() => filesInput.current?.click()}>
+                  <Paperclip className="h-4 w-4" /> Attach files
+                </button>
+                <input ref={folderInput} type="file" className="hidden" webkitdirectory="" directory="" multiple onChange={pickFiles} />
+                <input ref={filesInput} type="file" className="hidden" multiple accept=".txt,.md,.csv,.json,.html,.pdf,image/*" onChange={pickFiles} />
+                <span className="text-xs text-slate-500">or drag files here · click here and press Ctrl+V to paste an image</span>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                From this computer: photos, PDFs and text files (up to {MAX_FILES}). Word or PowerPoint files: save them as PDF first.
+              </p>
+              {allFolders.length > 3 && <p className="mt-1 text-xs text-red-600">Pick at most 3 Drive folders.</p>}
+              {refFiles.length > 0 && (
+                <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200">
+                  {refFiles.map((f) => (
+                    <li key={f.name} className="flex items-center gap-2 px-2.5 py-1.5 text-xs">
+                      {f.kind === 'image' ? <ImageIcon className="h-3.5 w-3.5 shrink-0 text-slate-400" /> : <FileText className="h-3.5 w-3.5 shrink-0 text-slate-400" />}
+                      <span className="min-w-0 flex-1 truncate text-slate-700" title={f.name}>{f.name}</span>
+                      <span className="shrink-0 text-slate-400">{sizeLabel(f.size)}</span>
+                      <button
+                        type="button"
+                        className="btn-ghost h-6 w-6 shrink-0 p-0"
+                        aria-label={`Remove ${f.name}`}
+                        onClick={() => setRefFiles((fs) => fs.filter((x) => x.name !== f.name))}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                  <li className="flex items-center justify-between px-2.5 py-1.5 text-xs text-slate-500">
+                    {refFiles.length} file{refFiles.length === 1 ? '' : 's'} attached
+                    <button type="button" className="btn-ghost h-6 px-1.5 text-xs" onClick={() => { setRefFiles([]); setSkipped([]); }}>Remove all</button>
+                  </li>
+                </ul>
+              )}
+              {skipped.length > 0 && <Notes title={`Left out ${skipped.length} file${skipped.length === 1 ? '' : 's'}:`} items={skipped} />}
+            </div>
+          </section>
+
           {busy && (
             <div className="flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-brand-700">
-              <Spinner className="h-4 w-4" /> Writing your posts. A week takes about a minute; a whole month can take a few minutes.
+              <Spinner className="h-4 w-4" /> {pageLinks.length || allFolders.length || refFiles.length ? 'Reading your reference material and writing' : 'Writing'} your posts. A week takes about a minute; a whole month can take a few minutes.
             </div>
           )}
         </div>
@@ -333,6 +539,13 @@ export default function GenerateContentModal({ open, onClose, client, day, month
             <p className="text-xs text-slate-500">
               Claude answers with a code block. A whole month can take a minute or two. If the reply stops early, type “continue” in Claude, then copy everything.
             </p>
+            {attachList.length > 0 && (
+              <div className="mt-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-800">
+                <b>Also attach {attachList.length === 1 ? 'this file' : `these ${attachList.length} files`} to the Claude chat</b> (the paperclip, or drag them in) before you send it. Copied text can’t carry photos or PDFs:
+                <ul className="mt-1 list-disc pl-5">{attachList.map((n) => <li key={n}>{n}</li>)}</ul>
+              </div>
+            )}
+            {warnings.length > 0 && <Notes title="Some reference material couldn’t be used:" items={warnings} />}
           </section>
           <section>
             <h3 className="mb-1 font-semibold text-slate-800">3. Copy Claude’s whole reply and paste it here</h3>
@@ -357,6 +570,7 @@ export default function GenerateContentModal({ open, onClose, client, day, month
               {keep.size === result.drafts.length ? 'Untick all' : 'Tick all'}
             </button>
           </div>
+          {warnings.length > 0 && <Notes title="Some reference material couldn’t be used:" items={warnings} />}
           {!result.drafts.length && <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">No drafts came back. Try again or change the brief.</p>}
           <ul className="max-h-[55vh] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
             {result.drafts.map((d, i) => {
@@ -400,6 +614,17 @@ export default function GenerateContentModal({ open, onClose, client, day, month
         </div>
       )}
     </Modal>
+  );
+}
+
+const isDriveFolder = (url) => /^https:\/\/drive\.google\.com\/.*(\/folders\/|[?&]id=)/i.test(String(url || '').trim());
+
+function Notes({ title, items }) {
+  return (
+    <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+      <div className="flex items-center gap-1.5 font-medium"><AlertTriangle className="h-3.5 w-3.5" /> {title}</div>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5 break-words">{items.map((t, i) => <li key={i}>{t}</li>)}</ul>
+    </div>
   );
 }
 

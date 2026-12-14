@@ -154,7 +154,7 @@ export function LinksPage({ kind }) {
   if (!client) return <EmptyState icon={text.icon} title="Client not found">You may not have access to this calendar.</EmptyState>;
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex flex-1 flex-col">
       <div className="border-b border-slate-200 bg-white">
         <div className="h-1.5" style={{ background: client.secondaryColor ? `linear-gradient(90deg, ${client.brandColor} 50%, ${client.secondaryColor} 50%)` : client.brandColor }} />
         <div className="px-4 py-3 sm:px-6">

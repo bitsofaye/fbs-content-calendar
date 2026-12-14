@@ -12,6 +12,7 @@
     "db:seed": "node prisma/seed.js",
     "db:studio": "prisma studio",
     "import": "node scripts/import-xlsx.js",
+    "viber:webhook": "node --env-file-if-exists=.env scripts/viber-webhook.js",
     "postinstall": "prisma generate",
     "test": "vitest run"
   },

@@ -17,6 +17,12 @@ const queryClient = new QueryClient({
   },
 });
 
+// Every save already shows its own error message (the mutations' onError), so a failed save
+// that a button awaited isn't also an "uncaught" error in the console.
+window.addEventListener('unhandledrejection', (e) => {
+  if (e.reason?.isAxiosError) e.preventDefault();
+});
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>

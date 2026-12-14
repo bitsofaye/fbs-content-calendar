@@ -14,6 +14,7 @@ function UserForm({ initial, clients, onClose }) {
     password: '',
     role: initial?.role || 'ADMIN',
     clientId: initial?.clientId || clients[0]?.id || '',
+    emailNotify: initial?.emailNotify ?? true,
   });
   const save = useAdminMutation(
     async (body) => (await (isNew ? api.post('/users', body) : api.patch(`/users/${initial.id}`, body))).data,
@@ -23,7 +24,7 @@ function UserForm({ initial, clients, onClose }) {
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const submit = async (e) => {
     e.preventDefault();
-    const body = { name: f.name, email: f.email, role: f.role, clientId: f.role === 'CLIENT' ? f.clientId : null };
+    const body = { name: f.name, email: f.email, role: f.role, clientId: f.role === 'CLIENT' ? f.clientId : null, emailNotify: f.emailNotify };
     if (f.password) body.password = f.password;
     const res = await save.mutateAsync(body);
     toast.success(`${isNew ? 'User created' : 'User updated'}${res.linkedPosts ? ` · linked as approver on ${res.linkedPosts} imported posts` : ''}`);
@@ -76,6 +77,13 @@ function UserForm({ initial, clients, onClose }) {
             </select>
           </div>
         )}
+        <label className="col-span-2 flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 p-3">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#921259]" checked={f.emailNotify} onChange={(e) => setF((x) => ({ ...x, emailNotify: e.target.checked }))} />
+          <span className="text-sm">
+            <span className="font-medium text-slate-800">Email notifications</span>
+            <span className="block text-xs text-slate-500">Send an email for posts waiting for approval, approvals, change requests, assignments and @mentions. They can turn it off in My account.</span>
+          </span>
+        </label>
       </form>
     </Modal>
   );
@@ -145,7 +153,10 @@ export default function UsersPage() {
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-2.5 text-xs">{u.active ? 'Active' : 'Disabled'}</td>
+                <td className="px-4 py-2.5 text-xs">
+                  {u.active ? 'Active' : 'Disabled'}
+                  {u.active && u.emailNotify === false && <span className="block text-[11px] text-slate-500">No emails</span>}
+                </td>
                 <td className="px-4 py-2.5">
                   <div className="flex justify-end gap-1">
                     <button className="btn-ghost px-2" title="Edit" onClick={() => setEditing(u)}><Pencil className="h-4 w-4" /></button>

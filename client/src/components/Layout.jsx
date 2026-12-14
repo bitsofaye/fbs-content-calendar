@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   ArrowLeft, AtSign, BarChart3, Bell, CalendarDays, CheckCircle2, Inbox, CheckSquare, ChevronDown, Link2, RotateCcw, ChevronRight, ChevronsUpDown, Columns3, FileSpreadsheet, FolderOpen, LayoutDashboard, Lightbulb, LogOut, Menu, Moon, Rows3, Search, Settings2, Star, Sun, Table2, Tags,
-  UserCircle, Users, X,
+  CircleHelp, UserCircle, Users, X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useClients, useNotifications, useOverview, usePosts } from '../api/hooks';
@@ -10,6 +10,8 @@ import { CALENDAR_PAGES, calendarPagePath, openClientSwitcher, usePins } from '.
 import { HOME_SLUG, useWorkspace } from '../lib/workspace';
 import ClientSwitcher from './ClientSwitcher';
 import { DriveViewerHost } from './DriveViewer';
+import Tour, { startTour } from './Tour';
+import AppSwitcher from './AppSwitcher';
 import { ClientMark, FBS_MARK, logoOf } from './ui';
 import { textOn, useBrandTheme } from '../lib/theme';
 import { useTheme } from '../lib/darkMode';
@@ -153,6 +155,7 @@ function TodayLink({ slug, all = false }) {
   const active = all ? pathname === '/admin/today' : pathname === `/c/${slug}` && new URLSearchParams(search).get('view') === 'daily';
   return (
     <Link
+      data-tour="today"
       to={all ? '/admin/today' : `/c/${slug}?view=daily`}
       title={all ? 'Today on every calendar, FBS included' : undefined}
       className={`mb-1.5 flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[15px] font-semibold tracking-tight transition-colors ${
@@ -171,7 +174,7 @@ function CalendarLinks({ slug, showBoard, ideaAlerts = 0 }) {
   return (
     <div className="space-y-3">
       <TodayLink slug={slug} />
-      <div>
+      <div data-tour="plan">
         <div className={sectionCls}>Plan</div>
         <div className="space-y-0.5">
           <ViewLink slug={slug} view="calendar" icon={CalendarDays}>Calendar</ViewLink>
@@ -179,7 +182,7 @@ function CalendarLinks({ slug, showBoard, ideaAlerts = 0 }) {
           {showBoard && <ViewLink slug={slug} view="board" icon={Columns3}>Status board</ViewLink>}
         </div>
       </div>
-      <div>
+      <div data-tour="ideas">
         <div className={sectionCls}>Ideas & files</div>
         <div className="space-y-0.5">
           <ViewLink slug={slug} view="ideas" icon={Lightbulb}>
@@ -194,7 +197,7 @@ function CalendarLinks({ slug, showBoard, ideaAlerts = 0 }) {
           </NavLink>
         </div>
       </div>
-      <div>
+      <div data-tour="report">
         <div className={sectionCls}>Report</div>
         <NavLink to={`/c/${slug}/results`} className={navCls}>
           <BarChart3 className="h-4 w-4" /> Results
@@ -212,10 +215,10 @@ function MainLinks({ isAdmin = false, clientId }) {
   const approvals = isAdmin ? (overview ? (overview.myApprovals?.length || 0) + (overview.myEdits?.length || 0) : 0) : waiting.filter((p) => !p.approver?.id || p.approver.id === user?.id).length;
   return (
     <div className="space-y-0.5">
-      <NavLink to={isAdmin ? '/admin' : '/overview'} end className={navCls}>
+      <NavLink data-tour="dashboard" to={isAdmin ? '/admin' : '/overview'} end className={navCls}>
         <LayoutDashboard className="h-4 w-4" /> Dashboard
       </NavLink>
-      <NavLink to={isAdmin ? '/admin/approvals' : '/approvals'} className={navCls}>
+      <NavLink data-tour="approvals" to={isAdmin ? '/admin/approvals' : '/approvals'} className={navCls}>
         <CheckSquare className="h-4 w-4" /> <span className="flex-1">Approvals</span>
         {approvals > 0 && <span className="rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold text-white tabular-nums">{approvals}</span>}
       </NavLink>
@@ -273,7 +276,7 @@ function AdminNav({ user, clients, onNavigate }) {
     <>
       <MainLinks isAdmin />
 
-      <div>
+      <div data-tour="calendars">
         <div className="mb-1.5 flex items-center gap-1.5 pr-1 pl-2.5">
           <span className="text-[11px] font-medium tracking-[0.08em] text-slate-500 uppercase">Calendars</span>
           <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-medium text-slate-500 tabular-nums">{clients?.length || 0}</span>
@@ -292,7 +295,7 @@ function AdminNav({ user, clients, onNavigate }) {
         </div>
       </div>
 
-      <div>
+      <div data-tour="manage">
         <div className={sectionCls}>Manage</div>
         <div className="space-y-0.5">
           <NavLink to="/admin/clients" className={navCls}>
@@ -358,7 +361,14 @@ function Sidebar({ onNavigate }) {
   return (
     <div className="flex h-full flex-col border-r border-slate-200/80 bg-white text-slate-700">
       <div className="flex min-h-12 items-center border-b border-slate-100 px-4 py-2">
-        <BrandHeader client={isAdmin ? (calendarSlug ? clients.find((c) => c.slug === calendarSlug) : null) : user?.client} />
+        {/* FBS team: the name on top also switches to the other FBS apps (Scrappy, Task Management) */}
+        {isAdmin ? (
+          <AppSwitcher>
+            <BrandHeader client={calendarSlug ? clients.find((c) => c.slug === calendarSlug) : null} />
+          </AppSwitcher>
+        ) : (
+          <BrandHeader client={user?.client} />
+        )}
       </div>
 
       <nav className="sidebar-scroll flex-1 space-y-4 overflow-y-auto px-3 py-3" onClick={onNavigate}>
@@ -382,7 +392,7 @@ function Sidebar({ onNavigate }) {
             </span>
           </div>
         ) : (
-          <NavLink to="/account" className={navCls} onClick={onNavigate}>
+          <NavLink data-tour="account" to="/account" className={navCls} onClick={onNavigate}>
             <UserCircle className="h-4 w-4" />
             <span className="min-w-0 flex-1">
               <span className="block truncate">{user?.name}</span>
@@ -430,7 +440,7 @@ function ThemeToggle() {
   const [theme, toggle] = useTheme();
   const dark = theme === 'dark';
   return (
-    <button className="btn-ghost h-8 w-8 p-0" onClick={toggle} aria-label={dark ? 'Switch to day mode' : 'Switch to night mode'} title={dark ? 'Day mode' : 'Night mode'}>
+    <button data-tour="theme" className="btn-ghost h-8 w-8 p-0" onClick={toggle} aria-label={dark ? 'Switch to day mode' : 'Switch to night mode'} title={dark ? 'Day mode' : 'Night mode'}>
       {dark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
     </button>
   );
@@ -504,13 +514,22 @@ function NotificationBell() {
         { title: 'New posts from clients', icon: Inbox, items: (overview?.clientRequests || []).filter((p) => !p.needsAttention), link: (p) => `/c/${p.client.slug}?post=${p.id}${p.date ? `&month=${p.date.slice(0, 7)}` : ''}` },
         { title: 'Waiting for your approval', icon: CheckSquare, items: overview?.myApprovals || [], link: (p) => `/c/${p.client.slug}?post=${p.id}${p.date ? `&month=${p.date.slice(0, 7)}` : ''}` },
       ]
-    : [...personal, { title: 'Waiting for your approval', icon: CheckSquare, items: waitingMine, link: () => '/approvals' }];
+    : [
+        ...personal,
+        {
+          title: 'Waiting for your approval',
+          icon: CheckSquare,
+          // the same list as Approvals: posts with this login as approver, or with no approver yet
+          items: waitingMine.filter((p) => !p.approver?.id || p.approver.id === user?.id),
+          link: (p) => postLink({ ...p, client: user.client }),
+        },
+      ];
   const total = groups.reduce((n, g) => n + (g.counted ?? g.items.length), 0);
   const anything = groups.some((g) => g.items.length);
 
   return (
     <div ref={ref} className="relative">
-      <button className="btn-ghost relative h-8 w-8 p-0" onClick={() => setOpen((v) => !v)} aria-label={`Notifications (${total})`} title="Notifications">
+      <button data-tour="bell" className="btn-ghost relative h-8 w-8 p-0" onClick={() => setOpen((v) => !v)} aria-label={`Notifications (${total})`} title="Notifications">
         <Bell className="h-[18px] w-[18px]" />
         {total > 0 && (
           <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 text-[10px] font-semibold text-white tabular-nums">{total > 99 ? '99+' : total}</span>
@@ -568,7 +587,7 @@ function TopBar({ onMenu, menuOpen, onSearch }) {
 
   return (
     <div className="sticky top-0 z-30 flex h-12 items-center gap-1.5 border-b border-slate-200/80 bg-white/85 px-3 backdrop-blur-md sm:px-5">
-      <button className="btn-ghost p-1.5 lg:hidden" onClick={onMenu} aria-label="Open menu">
+      <button data-tour="menu" className="btn-ghost p-1.5 lg:hidden" onClick={onMenu} aria-label="Open menu">
         {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
       </button>
       {!onDashboard && !inCalendar && (
@@ -601,6 +620,9 @@ function TopBar({ onMenu, menuOpen, onSearch }) {
           </span>
         ))}
       </nav>
+      <button data-tour="help" className="btn-ghost h-8 w-8 p-0" onClick={startTour} aria-label="Show me around (quick tour)" title="Show me around">
+        <CircleHelp className="h-[18px] w-[18px]" />
+      </button>
       <ThemeToggle />
       <NotificationBell />
       {onSearch && !inCalendar && (
@@ -700,12 +722,17 @@ export default function Layout() {
           </aside>
         </div>
       )}
-      <main ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">
+      {/* the top bar and the page share one scroll area; pages grow to fill what's left of the screen and no more,
+          so a short page never gets a scrollbar */}
+      <main ref={mainRef} className="flex min-w-0 flex-1 flex-col overflow-y-auto">
         <TopBar onMenu={() => setOpen(true)} menuOpen={open} onSearch={isAdmin ? () => setSwitcher(true) : null} />
-        <Outlet key={location.pathname} />
+        <div className="flex flex-1 flex-col [&>*]:shrink-0">
+          <Outlet key={location.pathname} />
+        </div>
       </main>
       {isAdmin && <ClientSwitcher open={switcher} onClose={() => setSwitcher(false)} />}
       <DriveViewerHost />
+      <Tour />
     </div>
   );
 }

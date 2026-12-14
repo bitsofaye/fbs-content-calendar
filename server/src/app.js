@@ -13,6 +13,7 @@ import userRoutes from './routes/users.js';
 import dashboardRoutes from './routes/dashboard.js';
 import driveLinkRoutes from './routes/driveLinks.js';
 import importRoutes from './routes/import.js';
+import viberRoutes from './routes/viber.js';
 
 export function createApp() {
   const app = express();
@@ -27,12 +28,17 @@ export function createApp() {
       },
     }),
   );
-  app.use(express.json({ limit: '5mb' }));
+  // AI content generation can carry an attached folder (images, PDFs); everything else stays small
+  const bigJson = express.json({ limit: '30mb' });
+  // the Viber webhook checks a signature over the exact bytes received
+  const json = express.json({ limit: '5mb', verify: (req, _res, buf) => req.url.startsWith('/api/viber/') && (req.rawBody = buf) });
+  app.use((req, res, next) => (req.path.startsWith('/api/posts/generate-content') ? bigJson : json)(req, res, next));
   if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 
   app.use('/api/auth', authRoutes);
+  app.use('/api/viber', viberRoutes);
   app.use('/api/clients', requireAuth, clientRoutes);
   app.use('/api/pillars', requireAuth, pillarRoutes);
   app.use('/api/themes', requireAuth, themeRoutes);

@@ -36,7 +36,7 @@ function PostChip({ post, onOpen, draggable, compact }) {
         onOpen(post);
       }}
       title={`${post.title}${post.pillar ? ` · ${post.pillar.name}` : ''}`}
-      className={`group cursor-pointer rounded border-l-[3px] px-1.5 py-1 text-[11px] leading-tight text-slate-800 shadow-xs hover:ring-1 hover:ring-slate-300 ${draggable ? 'touch-none' : ''} ${isDragging ? 'shadow-lg' : ''}`}
+      className={`group min-w-0 cursor-pointer overflow-hidden break-words rounded border-l-[3px] px-1.5 py-1 text-[11px] leading-tight text-slate-800 shadow-xs hover:ring-1 hover:ring-slate-300 ${draggable ? 'touch-none' : ''} ${isDragging ? 'shadow-lg' : ''}`}
     >
       <div className="flex items-start gap-1">
         <StatusDot status={post.status} className="mt-[3px]" />
@@ -48,7 +48,7 @@ function PostChip({ post, onOpen, draggable, compact }) {
         </span>
       </div>
       {!compact && (
-        <div className="mt-0.5 flex items-center gap-1 pl-3">
+        <div className="mt-0.5 flex flex-wrap items-center gap-1 pl-3">
           <PlacementChips placements={post.placements} size="xs" />
           {post._count?.commentList > 0 && (
             <span className="ml-auto inline-flex items-center gap-0.5 text-[10px] text-slate-500">
@@ -73,7 +73,7 @@ function DayCell({ date, inMonth, posts, onOpen, onCreate, isAdmin, canCreate, t
       ref={setNodeRef}
       // clicking an empty part of the day opens a new post on that date (posts stop the click themselves)
       onClick={() => canCreate && create()}
-      className={`group relative flex flex-col gap-1 border-r border-b border-slate-200 p-1.5 ${tall ? 'min-h-[420px]' : 'min-h-[120px]'} ${
+      className={`group relative flex min-w-0 flex-col gap-1 border-r border-b border-slate-200 p-1.5 ${tall ? 'min-h-[420px]' : 'min-h-[120px]'} ${
         inMonth ? 'bg-white' : 'bg-slate-50/70'
       } ${canCreate ? 'cursor-pointer hover:bg-brand-50/40' : ''} ${isOver ? 'bg-brand-50 ring-2 ring-brand-500 ring-inset' : ''}`}
     >
@@ -242,11 +242,12 @@ export default function CalendarView({ client, posts, ideas, month, day, isAdmin
         </div>
       )}
       <div className="flex items-start gap-3">
-        <div className="card min-w-0 flex-1 overflow-x-auto">
-          <div className="min-w-[760px]">
+        {/* all 7 days always fit the width (no sideways scrolling that hides Friday and Saturday) */}
+        <div className="card min-w-0 flex-1 overflow-hidden">
+          <div>
             <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-[11px] font-semibold tracking-wide text-slate-600 uppercase">
               {WEEKDAYS.map((w, i) => (
-                <div key={w} className="border-r border-slate-200 px-2 py-2 last:border-r-0">
+                <div key={w} className="min-w-0 truncate border-r border-slate-200 px-2 py-2 last:border-r-0">
                   {w}
                   {weekdayPillars[i] && (
                     <span className="mt-0.5 flex items-center gap-1 text-[10px] font-medium tracking-normal text-slate-500 normal-case">

@@ -48,7 +48,8 @@ export default function ClientOverview() {
   const theme = themes.find((t) => t.month === bounds.month);
   const recent = [...(published.data || NONE)].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5);
   const beingRevised = revising.data || NONE;
-  const awaiting = d.awaiting || NONE;
+  // only what this login has to approve (posts with them as approver, or with no approver yet), as on Approvals
+  const awaiting = (d.awaiting || NONE).filter((p) => !p.approver?.id || p.approver.id === user.id);
   const next7 = d.next7 || NONE;
 
   return (
@@ -117,7 +118,7 @@ export default function ClientOverview() {
         </Panel>
       </div>
 
-      {(d.metrics.reach || d.metrics.engagement) && (
+      {Boolean(d.metrics.reach || d.metrics.engagement) && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <KpiTile label="Reach" value={fmtNumber(d.metrics.reach)} icon={Sparkles} tone="brand" hint="this month" />
           <KpiTile label="Engagement" value={fmtNumber(d.metrics.engagement)} icon={BarChart3} tone="brand" hint="this month" />

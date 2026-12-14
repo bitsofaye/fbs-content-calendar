@@ -37,9 +37,12 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
+  // the first-time tour was finished or skipped
+  const markTourDone = useCallback(() => setUser((u) => (u ? { ...u, tourDone: true } : u)), []);
+
   const value = useMemo(
-    () => ({ user, loading, login, logout, isAdmin: user?.role === 'ADMIN' }),
-    [user, loading, login, logout],
+    () => ({ user, loading, login, logout, markTourDone, isAdmin: user?.role === 'ADMIN' }),
+    [user, loading, login, logout, markTourDone],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

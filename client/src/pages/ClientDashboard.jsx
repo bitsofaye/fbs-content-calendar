@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
   BarChart3, CalendarCheck, CalendarDays, CalendarRange, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Clock, Columns3, Eye, Lightbulb, ListChecks, Plus,
@@ -7,12 +8,12 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useClient, useClientDashboard, useGenerateMonth, usePosts, useThemes, useUserOptions } from '../api/hooks';
 import { PLACEMENTS, STATUSES } from '../lib/constants';
-import { formatDate, monthBounds, monthGrid, monthKey, monthLabel, shiftMonth, todayISO, weekOf } from '../lib/dates';
+import { addDays, formatDate, monthBounds, monthGrid, monthKey, monthLabel, shiftMonth, todayISO, weekOf } from '../lib/dates';
 import { EmptyState, fmtNumber, FullPageSpinner, KpiTile, PillarDot } from '../components/ui';
 import { usePins } from '../lib/pins';
 import PostDrawer from '../components/PostDrawer';
 import GenerateContentModal from '../components/GenerateContentModal';
-import PillarMix from '../components/PillarMix';
+import PostsRecap from '../components/PostsRecap';
 import CalendarView from './views/CalendarView';
 import SheetView from './views/SheetView';
 import DailyView from './views/DailyView';
@@ -46,6 +47,8 @@ export default function ClientDashboard() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showAllAwaiting, setShowAllAwaiting] = useState(false);
   const [genOpen, setGenOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
 
   const update = useCallback(
     (patch) =>
@@ -95,6 +98,36 @@ export default function ClientDashboard() {
   const { data: people = [] } = useUserOptions(client?.id);
   const generate = useGenerateMonth();
 
+  // the ⋯ menu closes when you click anywhere else (or press Esc)
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e) => !moreRef.current?.contains(e.target) && setMoreOpen(false);
+    const onKey = (e) => e.key === 'Escape' && setMoreOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [moreOpen]);
+
+  // FBS works on many calendars: say clearly whose calendar was just opened
+  // (only when switching to a different client, not on every reload of the same one)
+  useEffect(() => {
+    if (!isAdmin || !client) return;
+    let last = null;
+    try {
+      last = sessionStorage.getItem('cc.lastCalendar');
+      sessionStorage.setItem('cc.lastCalendar', client.id);
+    } catch {
+      /* storage blocked: announce every time */
+    }
+    if (last === client.id) return;
+    toast(`You are now viewing ${client.name}’s calendar`, { id: 'viewing-client', icon: '📅', duration: 3500 });
+  }, [isAdmin, client]);
+
   if (isLoading) return <FullPageSpinner />;
   if (error || !client) return <EmptyState icon={Eye} title="Client not found">You may not have access to this calendar.</EmptyState>;
 
@@ -114,10 +147,18 @@ export default function ClientDashboard() {
     update({ post: null, ptab: null });
   };
 
+  const weekMode = view === 'calendar' && calMode === 'week';
   const goMonth = (delta) => {
+    if (weekMode) {
+      // Week view: the arrows step one week at a time
+      const dd = addDays(day, 7 * delta);
+      return update({ day: dd, month: monthKey(dd) });
+    }
     const m = shiftMonth(month, delta);
     update({ month: m, day: monthKey(today) === m ? today : `${m}-01` });
   };
+  const week = weekOf(day);
+  const periodLabel = weekMode ? `${formatDate(week[0], { withDay: false })} – ${formatDate(week[6], { withDay: false, withYear: true })}` : monthLabel(month);
 
   const showActions = view === 'calendar' || view === 'sheet';
   const showMonth = view === 'calendar' || view === 'sheet' || view === 'board';
@@ -125,7 +166,7 @@ export default function ClientDashboard() {
   const shared = { client, posts, ideas, month, day, isAdmin, canCreate: isAdmin, onOpen: openPost, onCreate: newPost, setDay: (dd) => update({ day: dd, month: monthKey(dd) }), loading: postsQ.isFetching };
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex flex-1 flex-col">
       {/* header */}
       <div className="border-b border-slate-200 bg-white">
         <div className="h-1.5" style={{ background: client.secondaryColor ? `linear-gradient(90deg, ${client.brandColor} 50%, ${client.secondaryColor} 50%)` : client.brandColor }} />
@@ -143,9 +184,9 @@ export default function ClientDashboard() {
           {showMonth ? (
             // wraps on phones: the month and its arrows on one line, Today and Month/Week under it
             <div className="flex flex-wrap items-center justify-center gap-1">
-              <button className="btn-ghost p-1.5" onClick={() => goMonth(-1)} aria-label="Previous month"><ChevronLeft className="h-5 w-5" /></button>
-              <span className="min-w-[130px] text-center text-base font-semibold text-slate-800 sm:min-w-[150px] sm:text-lg">{monthLabel(month)}</span>
-              <button className="btn-ghost p-1.5" onClick={() => goMonth(1)} aria-label="Next month"><ChevronRight className="h-5 w-5" /></button>
+              <button className="btn-ghost p-1.5" onClick={() => goMonth(-1)} aria-label={weekMode ? 'Previous week' : 'Previous month'}><ChevronLeft className="h-5 w-5" /></button>
+              <span className="min-w-[130px] text-center text-base font-semibold text-slate-800 sm:min-w-[150px] sm:text-lg">{periodLabel}</span>
+              <button className="btn-ghost p-1.5" onClick={() => goMonth(1)} aria-label={weekMode ? 'Next week' : 'Next month'}><ChevronRight className="h-5 w-5" /></button>
               <button
                 className="btn-secondary ml-1 px-2.5 py-1 text-xs"
                 disabled={month === monthKey(today) && day === today}
@@ -173,15 +214,16 @@ export default function ClientDashboard() {
             )}
             {/* less-used actions tucked into one menu */}
             {showActions && isAdmin && (
-              <details className="relative">
-                <summary className="btn-secondary list-none px-2.5 [&::-webkit-details-marker]:hidden" title="More actions">
+              <div ref={moreRef} className="relative">
+                <button type="button" className="btn-secondary px-2.5" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)}>
                   <MoreHorizontal className="h-4 w-4" />
-                </summary>
-                <div className="absolute right-0 z-30 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-1 shadow-lift">
+                </button>
+                {moreOpen && (
+                <div role="menu" className="absolute right-0 z-30 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-1 shadow-lift">
                   <button
                     className="flex w-full cursor-pointer items-start gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-brand-50"
                     onClick={(e) => {
-                      e.currentTarget.closest('details').open = false;
+                      setMoreOpen(false);
                       setGenOpen(true);
                     }}
                   >
@@ -195,7 +237,7 @@ export default function ClientDashboard() {
                     className="flex w-full cursor-pointer items-start gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-brand-50"
                     disabled={generate.isPending}
                     onClick={(e) => {
-                      e.currentTarget.closest('details').open = false;
+                      setMoreOpen(false);
                       if (confirm(`Create empty slots for every weekday pillar in ${monthLabel(month)}? Days that already have that pillar are skipped.`))
                         generate.mutate({ clientId: client.id, year: bounds.year, month: bounds.month });
                     }}
@@ -207,14 +249,15 @@ export default function ClientDashboard() {
                     </span>
                   </button>
                 </div>
-              </details>
+                )}
+              </div>
             )}
           </div>
         </div>
 
         {/* view tabs (clients pick the view from the sidebar on big screens, so tabs only show on small ones) */}
         <div className="scrollbar-none flex gap-1 overflow-x-auto px-4 sm:px-6 lg:hidden">
-          {VIEWS.map((v) => (
+          {VIEWS.filter((v) => isAdmin || v.id !== 'board').map((v) => (
             <button
               key={v.id}
               onClick={() => update({ view: v.id === 'calendar' ? null : v.id })}
@@ -279,6 +322,8 @@ export default function ClientDashboard() {
             {theme.notes && <p className="w-full text-xs text-slate-500">{theme.notes}</p>}
           </div>
         )}
+
+        {view !== 'ideas' && <PostsRecap client={client} />}
 
         {/* filters */}
         <div className="flex flex-wrap items-center gap-2">

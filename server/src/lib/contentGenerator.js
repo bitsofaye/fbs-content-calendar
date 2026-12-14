@@ -6,6 +6,7 @@ import { z } from 'zod/v4';
 import { prisma } from './prisma.js';
 import { addDaysISO, dateFromISO, HttpError } from './http.js';
 import { PLACEMENTS } from './schemas.js';
+import { readDriveFolders, readLinks, referenceText } from './references.js';
 
 const MODEL = 'claude-opus-5-5';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -98,9 +99,10 @@ function buildPrompt({ client, pillars, themes, dates, existing, recent, opts })
 }
 
 // Everything Claude needs to know, read from the database: shared by the API and the copy-paste ways
-async function prepare(opts) {
+async function prepare(opts, { forPaste = false } = {}) {
   const { clientId, from, to } = opts;
-  const [clientRow, pillars, existingRows, recentRows] = await Promise.all([
+  const localBytes = (opts.files || []).reduce((n, f) => n + (f.data?.length || 0), 0);
+  const [clientRow, pillars, existingRows, recentRows, links, drive] = await Promise.all([
     prisma.client.findUnique({ where: { id: clientId }, select: { id: true, name: true, industry: true } }),
     prisma.pillar.findMany({ where: { clientId, active: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
     prisma.post.findMany({
@@ -115,6 +117,8 @@ async function prepare(opts) {
       orderBy: { date: 'desc' },
       take: 60,
     }),
+    readLinks(opts.links),
+    readDriveFolders(opts.folders, { binaries: !forPaste, budget: 28_000_000 - localBytes }),
   ]);
   if (!clientRow) throw new HttpError(404, 'Client not found');
 
@@ -136,7 +140,20 @@ async function prepare(opts) {
     recent: recentRows.map((p) => ({ date: iso(p.date), title: p.title })),
     opts,
   });
-  return { pillars, dates, prompt };
+  const files = [...(opts.files || []), ...drive.files];
+  const refs = referenceText({ pages: links.pages, files }, { forPaste });
+  return { pillars, dates, files, prompt: refs ? `${prompt}\n\n${refs}` : prompt, warnings: [...links.warnings, ...drive.warnings] };
+}
+
+// attached images and PDFs, as content blocks Claude can look at
+function fileBlocks(files = []) {
+  return files
+    .filter((f) => f.kind !== 'text' && f.data)
+    .map((f) =>
+      f.kind === 'pdf'
+        ? { type: 'document', title: f.name, source: { type: 'base64', media_type: 'application/pdf', data: f.data } }
+        : { type: 'image', source: { type: 'base64', media_type: f.mediaType, data: f.data } },
+    );
 }
 
 export const aiAvailable = () => Boolean(process.env.ANTHROPIC_API_KEY);
@@ -144,7 +161,7 @@ export const aiAvailable = () => Boolean(process.env.ANTHROPIC_API_KEY);
 // One click: the server asks Claude through the API (needs ANTHROPIC_API_KEY)
 export async function generateDrafts(opts) {
   const ai = anthropic();
-  const { pillars, dates, prompt } = await prepare(opts);
+  const { pillars, dates, files, prompt, warnings } = await prepare(opts);
   const format = betaZodOutputFormat(DraftSchema);
   let message;
   try {
@@ -155,12 +172,15 @@ export async function generateDrafts(opts) {
       fallbacks: 'default',
       output_config: { effort: 'medium', format },
       system: SYSTEM,
-      messages: [{ role: 'user', content: prompt }],
+      messages: [{ role: 'user', content: [...fileBlocks(files), { type: 'text', text: prompt }] }],
     });
     message = await stream.finalMessage();
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError) throw new HttpError(503, 'The AI key on the server is not valid. Check ANTHROPIC_API_KEY on Render.');
     if (err instanceof Anthropic.RateLimitError) throw new HttpError(429, 'The AI is busy right now. Wait a minute and try again.');
+    if (err instanceof Anthropic.BadRequestError && files.some((f) => f.kind !== 'text')) {
+      throw new HttpError(400, 'The AI could not open one of the attached images or PDFs (it may be damaged, password-protected or too long). Remove it and try again.');
+    }
     if (err instanceof Anthropic.APIError) throw new HttpError(502, `The AI could not generate content (${err.status ?? 'network error'}). Try again.`);
     throw err;
   }
@@ -174,7 +194,7 @@ export async function generateDrafts(opts) {
   } catch {
     throw new HttpError(502, 'The AI reply could not be read. Try again.');
   }
-  return { drafts: toDrafts(parsed, { pillars, dates, opts }), dates };
+  return { drafts: toDrafts(parsed, { pillars, dates, opts }), dates, warnings };
 }
 
 // Copy-paste (uses the person's own Claude subscription): the request to paste into claude.ai
@@ -202,8 +222,10 @@ Reply with only one JSON code block and nothing else, in exactly this shape:
 Allowed placements: ${PLACEMENTS.join(', ')}.`;
 
 export async function buildPasteRequest(opts) {
-  const { dates, prompt } = await prepare(opts);
-  return { text: `${SYSTEM}\n\n${prompt}\n\n${REPLY_FORMAT}`, dates };
+  const { dates, files, prompt, warnings } = await prepare(opts, { forPaste: true });
+  // images and PDFs can't go in copied text: the person drags them into the Claude chat
+  const attach = files.filter((f) => f.kind !== 'text').map((f) => f.name);
+  return { text: `${SYSTEM}\n\n${prompt}\n\n${REPLY_FORMAT}`, dates, warnings, attach };
 }
 
 // Read the reply pasted back from claude.ai

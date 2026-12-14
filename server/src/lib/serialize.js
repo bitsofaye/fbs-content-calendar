@@ -16,6 +16,8 @@ export function publicUser(u) {
     role: u.role,
     clientId: u.clientId,
     active: u.active,
+    emailNotify: u.emailNotify ?? true,
+    tourDone: Boolean(u.tourDoneAt),
     client: u.client
       ? {
           id: u.client.id,

@@ -73,6 +73,14 @@ model User {
   clientId     String?
   client       Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
   active       Boolean  @default(true)
+  emailNotify  Boolean  @default(true) // email copies of approvals and notifications
+  tourDoneAt   DateTime? // when they finished or skipped the first-time tour (null = show it)
+  // notifications outside the app (each person picks where they want them)
+  discordWebhook String? // a Discord channel webhook link
+  phone          String? // mobile number for SMS, e.g. 639171234567
+  smsNotify      Boolean  @default(false)
+  viberId        String? // set when the person connects the Viber bot
+  viberNotify    Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -190,6 +198,8 @@ model Post {
   engagement Int?
   linkClicks Int?
   feedback   Feedback?
+  liveLinks       String[] // links to the published post on each platform (used to fetch engagement)
+  metricsSyncedAt DateTime? // last time the numbers were fetched from those links
 
   // Idea bank: the person adding an idea can ask the team to look at it (cleared when someone picks it up)
   needsAttention Boolean @default(false)

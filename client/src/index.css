@@ -164,7 +164,7 @@ html.dark {
   --color-slate-200: #3a3137;
   --color-slate-300: #4e434a;
   --color-slate-400: #918389; /* hints and placeholders: still readable on the dark cards */
-  --color-slate-500: #a5979e;
+  --color-slate-500: #b0a3a9; /* small labels: readable on the tinted cards too */
   --color-slate-600: #c1b4ba;
   --color-slate-700: #d8ccd2;
   --color-slate-800: #ece3e7;
@@ -219,8 +219,16 @@ html.dark .hover\:text-brand-800:hover {
 }
 /* the light brand shades are bright at night, so text on them turns dark (badges, today, selected tabs) */
 html.dark .bg-brand-500.text-white,
-html.dark .bg-brand-600.text-white {
+html.dark .bg-brand-600.text-white,
+html.dark .bg-brand-500 .text-white,
+html.dark .bg-brand-600 .text-white,
+html.dark .bg-brand-500 [class*="text-white/"],
+html.dark .bg-brand-600 [class*="text-white/"] {
   color: #1a1016;
+}
+/* day mode: the faintest grey is for icons and lines; as text (hints, "No caption yet") it is a little darker to stay readable */
+:root:not(.dark) .text-slate-400 {
+  --color-slate-400: #7d6e75; /* a variable, so hover colours still win */
 }
 /* mid-strength colour text (warnings, errors, "done" ticks) is too dim on dark cards: use the lighter tone */
 html.dark .text-red-500, html.dark .text-red-600 { color: #f87171; }

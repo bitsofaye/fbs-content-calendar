@@ -1,22 +1,27 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { BarChart3, ChevronLeft, ChevronRight, Heart, Link2, MessageCircle, Share2, Sparkles, TrendingUp } from 'lucide-react';
-import { useClientDashboard, usePosts } from '../../api/hooks';
+import { BarChart3, Heart, RotateCcw, Link2, MessageCircle, Share2, Sparkles, TrendingUp } from 'lucide-react';
+import { useClientDashboard, usePosts, useSyncRangeMetrics } from '../../api/hooks';
+import { useAuth } from '../../context/AuthContext';
 import { FEEDBACK, PLACEMENT } from '../../lib/constants';
-import { formatDate, monthBounds, monthKey, monthLabel, shiftMonth, todayISO } from '../../lib/dates';
-import { EmptyState, fmtNumber, FullPageSpinner, KpiTile, PillarDot, PlacementChips } from '../../components/ui';
+import { formatDate } from '../../lib/dates';
+import RangePicker, { defaultPeriod, periodRange } from '../../components/RangePicker';
+import { EmptyState, fmtNumber, FullPageSpinner, KpiTile, PillarDot, PlacementChips, Spinner } from '../../components/ui';
 import PillarMix from '../../components/PillarMix';
 import PostDrawer from '../../components/PostDrawer';
 import { useMyClient } from './useMyClient';
 
-// How the month performed: totals, best posts, and where the posts went.
+// How a period (week, month, year or any range) performed: totals, best posts, and where the posts went.
 export default function ClientResults() {
   const { slug } = useParams();
   const { client, isLoading, openId, open, close } = useMyClient(slug);
-  const [month, setMonth] = useState(monthKey(todayISO()));
-  const bounds = monthBounds(month);
+  const { isAdmin } = useAuth();
+  const sync = useSyncRangeMetrics();
+  const [syncNotes, setSyncNotes] = useState([]);
+  const [period, setPeriod] = useState(() => defaultPeriod('month'));
+  const bounds = periodRange(period);
   const dash = useClientDashboard(client?.id, { from: bounds.from, to: bounds.to });
-  const posts = usePosts({ clientId: client?.id, from: bounds.from, to: bounds.to, limit: 500 });
+  const posts = usePosts({ clientId: client?.id, from: bounds.from, to: bounds.to, limit: 2000 });
   if (isLoading || !client || !dash.data) return <FullPageSpinner />;
 
   const d = dash.data;
@@ -34,17 +39,30 @@ export default function ClientResults() {
           <h1 className="page-title">Results · {client.name}</h1>
           <p className="text-sm text-slate-500">How the posts performed. FBS fills in the numbers after each post goes live.</p>
         </div>
-        <div className="ml-auto flex items-center gap-1">
-          <button className="btn-ghost p-1.5" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Previous month"><ChevronLeft className="h-5 w-5" /></button>
-          <span className="min-w-[150px] text-center font-semibold text-slate-700">{monthLabel(month)}</span>
-          <button className="btn-ghost p-1.5" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Next month"><ChevronRight className="h-5 w-5" /></button>
-        </div>
+        <RangePicker className="sm:ml-auto" value={period} onChange={setPeriod} />
+        {isAdmin && (
+          <button
+            type="button"
+            className="btn-secondary px-3 py-1.5 text-xs"
+            disabled={sync.isPending}
+            title="Fetch reacts, comments, shares and reach from the links of the published posts (Facebook, Instagram, YouTube)"
+            onClick={() => sync.mutate({ clientId: client.id, from: bounds.from, to: bounds.to }, { onSuccess: (r) => setSyncNotes(r.notes || []) })}
+          >
+            {sync.isPending ? <Spinner className="h-3.5 w-3.5" /> : <RotateCcw className="h-3.5 w-3.5" />} Update numbers from post links
+          </button>
+        )}
       </div>
+      {syncNotes.length > 0 && (
+        <details className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <summary className="cursor-pointer font-medium">{syncNotes.length} link{syncNotes.length === 1 ? '' : 's'} couldn’t be read</summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 break-words">{syncNotes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+        </details>
+      )}
 
       {!hasAny ? (
         <div className="card">
-          <EmptyState icon={BarChart3} title={`No results recorded for ${monthLabel(month)} yet`}>
-            Numbers appear here once FBS adds the reach and engagement from Meta Business Suite. Try an earlier month.
+          <EmptyState icon={BarChart3} title={`No results recorded for ${bounds.label} yet`}>
+            Numbers appear here once FBS adds the reach and engagement from Meta Business Suite. Try an earlier period.
           </EmptyState>
         </div>
       ) : (

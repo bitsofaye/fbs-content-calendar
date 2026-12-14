@@ -8,7 +8,9 @@ import { dateStr, id, PLACEMENTS, postCreate, postListQuery, postUpdate, STATUSE
 import { assertClientAccess, requireAdmin, resolveClientId } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { assignmentLogs, NEEDS_COMMENT, NOTICE_ACTIONS, NOTIFY_STATUSES, statusBlock, statusNoticeLogs } from '../lib/workflow.js';
+import { emailApprovalRequest, emailNotices, later } from '../lib/notify.js';
 import { aiAvailable, buildPasteRequest, draftsFromPaste, generateDrafts } from '../lib/contentGenerator.js';
+import { metricsStatus, syncPosts, syncSelect } from '../lib/metrics.js';
 
 const router = Router();
 
@@ -17,6 +19,18 @@ async function statusNotices(before, to, actorId) {
   if (!to || to === before.status || !NOTIFY_STATUSES.includes(to)) return [];
   const sent = await prisma.activityLog.findFirst({ where: { postId: before.id, action: 'SUBMITTED' }, orderBy: { createdAt: 'desc' }, select: { userId: true } });
   return statusNoticeLogs(before, to, before.id, actorId, sent?.userId);
+}
+
+/**
+ * Emails after an edit: the bell notices, and "waiting for your approval" when the post was just moved
+ * to For approval (that email replaces the approver's "assigned" one, so nobody gets two).
+ */
+function emailAfterEdit(before, data, logs, actorId) {
+  const toApproval = data.status === 'FOR_APPROVAL' && before.status !== 'FOR_APPROVAL';
+  later(async () => {
+    await emailNotices(toApproval ? logs.filter((l) => !(l.action === 'ASSIGNED' && l.meta?.as === 'approver')) : logs);
+    if (toApproval) await emailApprovalRequest(before.id, data.approverId ?? before.approverId, actorId);
+  });
 }
 
 /** Status changes made by editing (drawer, content plan, board) follow the approver / assignee rules. */
@@ -177,6 +191,7 @@ router.post('/', validate(postCreate), async (req, res) => {
   const notify = assignmentLogs(null, data, post.id, req.user.id);
   if (notify.length) await prisma.activityLog.createMany({ data: notify });
   res.status(201).json({ post: serializePost(post) });
+  later(() => emailNotices(notify));
 });
 
 router.patch('/:id', validate(postUpdate), async (req, res) => {
@@ -199,6 +214,7 @@ router.patch('/:id', validate(postUpdate), async (req, res) => {
     ...(logs.length ? [prisma.activityLog.createMany({ data: logs })] : []),
   ]);
   res.json({ post: serializePost(post) });
+  emailAfterEdit(before, data, logs, req.user.id);
 });
 
 const bulkSchema = z.object({
@@ -212,6 +228,7 @@ router.post('/bulk', requireAdmin, validate(bulkSchema), async (req, res) => {
   const existing = await prisma.post.findMany({ where: { id: { in: ids } } });
   const byId = new Map(existing.map((p) => [p.id, p]));
   const ops = [];
+  const emails = [];
   for (const u of updates) {
     const before = byId.get(u.id);
     if (!before) throw notFound(`Post ${u.id} not found`);
@@ -227,9 +244,11 @@ router.post('/bulk', requireAdmin, validate(bulkSchema), async (req, res) => {
       ...(await statusNotices({ ...before, ...data, status: before.status }, data.status, req.user.id)),
     ];
     if (logs.length) ops.push(prisma.activityLog.createMany({ data: logs }));
+    emails.push([before, data, logs]);
   }
   const results = await prisma.$transaction(ops);
   res.json({ posts: serializePosts(results.filter((r) => r && r.id && r.clientId)) });
+  for (const [before, data, logs] of emails) emailAfterEdit(before, data, logs, req.user.id);
 });
 
 // ---------- bulk archive / restore / delete (Content plan selection) ----------
@@ -327,6 +346,34 @@ router.post('/generate-month', requireAdmin, validate(generateSchema), async (re
   res.status(201).json({ created: result.count, skippedExisting: existing.length });
 });
 
+// ---------- engagement from the links of the published posts ----------
+
+// which platforms the server can read numbers from
+router.get('/metrics/status', (_req, res) => res.json(metricsStatus()));
+
+// one post (FBS only)
+router.post('/:id/sync-metrics', requireAdmin, async (req, res) => {
+  const post = await prisma.post.findUnique({ where: { id: req.params.id }, select: { ...syncSelect, clientId: true } });
+  if (!post) throw notFound('Post not found');
+  if (!post.liveLinks?.length) throw badRequest('Add the links of the published post first');
+  const result = await syncPosts([post]);
+  const fresh = await prisma.post.findUnique({ where: { id: post.id }, include: postListInclude });
+  res.json({ ...result, post: serializePost(fresh) });
+});
+
+// every post of a client in a period (FBS only)
+const syncRangeSchema = z.object({ clientId: id, from: dateStr, to: dateStr });
+router.post('/sync-metrics', requireAdmin, validate(syncRangeSchema), async (req, res) => {
+  const { clientId, from, to } = req.valid.body;
+  const posts = await prisma.post.findMany({
+    where: { clientId, archivedAt: null, liveLinks: { isEmpty: false }, date: { gte: dateFromISO(from), lte: dateFromISO(to) } },
+    select: syncSelect,
+    take: 500,
+  });
+  if (!posts.length) throw badRequest('No posts in this period have links to the published post yet. Add them in each post’s Results tab.');
+  res.json(await syncPosts(posts));
+});
+
 // ---------- AI content drafts: generate for review, then save the ones kept ----------
 
 const briefFields = z
@@ -345,6 +392,32 @@ const briefFields = z
     notes: z.string().trim().max(3000).optional().default(''),
     avoid: z.string().trim().max(500).optional().default(''),
     hashtags: z.boolean().default(true),
+    // reference material: web pages to read, and files from an attached folder
+    links: z
+      .array(z.string().trim().max(2000).regex(/^https?:\/\/\S+$/i, 'Each reference link must start with https://'))
+      .max(5, 'Add at most 5 reference links')
+      .default([]),
+    folders: z
+      .array(z.string().trim().max(2000).regex(/^https:\/\/drive\.google\.com\/\S+$/i, 'Folders must be Google Drive folder links'))
+      .max(3, 'Add at most 3 Drive folders')
+      .default([]),
+    files: z
+      .array(
+        z.discriminatedUnion('kind', [
+          z.object({ kind: z.literal('text'), name: z.string().max(300), text: z.string().max(60000) }),
+          z.object({ kind: z.literal('pdf'), name: z.string().max(300), mediaType: z.literal('application/pdf'), data: z.string().max(14_000_000) }),
+          z.object({
+            kind: z.literal('image'),
+            name: z.string().max(300),
+            mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
+            data: z.string().max(5_000_000),
+          }),
+        ]),
+      )
+      .max(20, 'Attach at most 20 files')
+      .default([])
+      .refine((fs) => fs.reduce((n, f) => n + (f.text?.length || 0), 0) <= 150000, 'The attached text files are too long together (keep them under about 150,000 characters)')
+      .refine((fs) => fs.reduce((n, f) => n + (f.data?.length || 0), 0) <= 26_000_000, 'The attached images and PDFs are too big together (keep them under about 18 MB)'),
   });
 const checkRange = (schema) =>
   schema
@@ -436,6 +509,8 @@ router.post('/:id/submit', requireAdmin, validate(submitSchema), async (req, res
     ...(notify.length ? [prisma.activityLog.createMany({ data: notify })] : []),
   ]);
   res.json({ post: serializePost(post) });
+  // one "waiting for your approval" email (it covers the approver's "assigned" notice too)
+  later(() => emailApprovalRequest(before.id, approverId ?? before.approverId, req.user.id));
 });
 
 const REVIEW = {
@@ -462,6 +537,7 @@ router.post('/:id/review', validate(reviewSchema), async (req, res) => {
     ...(notices.length ? [prisma.activityLog.createMany({ data: notices })] : []),
   ]);
   res.json({ post: serializePost(post) });
+  later(() => emailNotices(notices));
 });
 
 // ---------- comments ----------
@@ -494,6 +570,7 @@ router.post('/:id/comments', validate(commentSchema), async (req, res) => {
       : []),
   ]);
   res.status(201).json({ comment, mentioned: people.length });
+  later(() => emailNotices(people.map((u) => ({ postId: post.id, userId: req.user.id, action: 'MENTIONED', meta: { userId: u.id, excerpt } }))));
 });
 
 export default router;

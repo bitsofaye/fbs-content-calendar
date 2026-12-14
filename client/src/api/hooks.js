@@ -105,6 +105,9 @@ export const useDriveLinks = (clientId, kind) =>
     queryFn: async () => (await api.get('/drive-links', { params: clean({ clientId, kind }) })).data.links,
   });
 
+// my email notification setting, and whether the server can send email at all
+export const useEmailSettings = () => useQuery({ queryKey: ['emailSettings'], queryFn: async () => (await api.get('/auth/email')).data });
+
 // ---------- mutations ----------
 
 function useInvalidatePosts() {
@@ -187,3 +190,52 @@ export function useAdminMutation(fn, keys, success) {
     onError: (err) => toast.error(errorMessage(err)),
   });
 }
+
+export function useSetEmailNotify() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (emailNotify) => (await api.patch('/auth/email', { emailNotify })).data,
+    onSuccess: (d) => {
+      qc.setQueryData(['emailSettings'], d);
+      toast.success(d.emailNotify ? 'Email notifications on' : 'Email notifications off');
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+}
+
+export const useTestEmail = () =>
+  useMutation({
+    mutationFn: async () => (await api.post('/auth/email/test')).data,
+    onSuccess: (d) => toast.success(`Test email sent to ${d.to}. Check your inbox (and spam).`),
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+
+// ---------- where my notifications go: email, Discord, SMS, Viber ----------
+export const useNotificationSettings = () => useQuery({ queryKey: ['notifySettings'], queryFn: async () => (await api.get('/auth/notifications')).data });
+export function useSetNotifications() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body) => (await api.patch('/auth/notifications', body)).data,
+    onSuccess: (d) => {
+      qc.setQueryData(['notifySettings'], d);
+      toast.success('Notification settings saved');
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+}
+const CHANNEL_NAME = { email: 'email', discord: 'Discord message', sms: 'SMS', viber: 'Viber message' };
+export const useTestNotification = () =>
+  useMutation({
+    mutationFn: async (channel) => (await api.post('/auth/notifications/test', { channel })).data && channel,
+    onSuccess: (channel) => toast.success(`Test ${CHANNEL_NAME[channel]} sent. Check that it arrived.`),
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+
+// ---------- engagement from the links of published posts ----------
+export const useMetricsStatus = (enabled = true) =>
+  useQuery({ queryKey: ['metricsStatus'], enabled, staleTime: 10 * 60 * 1000, queryFn: async () => (await api.get('/posts/metrics/status')).data });
+const syncMessage = (d) => (d.updated ? `Updated the numbers of ${d.updated} post${d.updated === 1 ? '' : 's'}` : 'No numbers could be updated');
+export const useSyncPostMetrics = () =>
+  useApiMutation(async (postId) => (await api.post(`/posts/${postId}/sync-metrics`, {}, { timeout: 120000 })).data, { success: syncMessage });
+export const useSyncRangeMetrics = () =>
+  useApiMutation(async (body) => (await api.post('/posts/sync-metrics', body, { timeout: 5 * 60 * 1000 })).data, { success: syncMessage });

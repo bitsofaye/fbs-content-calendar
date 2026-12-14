@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AtSign, Check, Copy, ExternalLink, FolderOpen, MessageSquare, RotateCcw, Send, Trash2, X, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
-  useAddComment, useCreatePost, useDeletePost, useDuplicatePost, usePost, useSubmitPost, useUpdatePost, useUserOptions,
+  useAddComment, useCreatePost, useDeletePost, useDuplicatePost, useMetricsStatus, usePost, useSubmitPost, useSyncPostMetrics, useUpdatePost, useUserOptions,
 } from '../api/hooks';
 import { BOOSTS, FEEDBACK, FORMATS, PLACEMENTS, STATUSES, STATUS } from '../lib/constants';
 import { formatDate, formatDateTime } from '../lib/dates';
@@ -12,11 +12,12 @@ import DrivePicker from './DrivePicker';
 import { InAppLink } from './DriveViewer';
 import { useStatusChange } from './StatusChange';
 import { canReviewPost, REVIEW_STATUSES, statusBlock } from '../lib/workflow';
+import { deepen } from '../lib/theme';
 
 const EMPTY = {
   title: '', date: '', time: '', status: 'IN_PROGRESS', kind: 'ORGANIC', pillarId: '', placements: ['FB_POST', 'IG_POST', 'LINKEDIN_POST'],
   format: '', storyboard: '', graphicsIdea: '', titleDraft: '', caption: '', hashtags: '', pubmatLinks: '', referenceLink: '', remarks: '',
-  boost: 'ORGANIC', approverId: '', assigneeId: '', reacts: '', comments: '', shares: '', reach: '', engagement: '', linkClicks: '', feedback: '',
+  boost: 'ORGANIC', approverId: '', assigneeId: '', reacts: '', comments: '', shares: '', reach: '', engagement: '', linkClicks: '', feedback: '', liveLinks: '',
   ad: { primaryText: '', headline: '', description: '', cta: '', adSets: [], botcakeMessage: '' },
 };
 
@@ -24,6 +25,7 @@ function toForm(post) {
   const f = { ...EMPTY };
   for (const k of Object.keys(EMPTY)) if (post[k] !== undefined && post[k] !== null && k !== 'ad') f[k] = post[k];
   f.pubmatLinks = (post.pubmatLinks || []).join('\n');
+  f.liveLinks = (post.liveLinks || []).join('\n');
   f.ad = { ...EMPTY.ad, ...(post.adDetails || {}), adSets: post.adDetails?.adSets || [] };
   for (const k of ['reacts', 'comments', 'shares', 'reach', 'engagement', 'linkClicks']) f[k] = post[k] ?? '';
   return f;
@@ -59,6 +61,7 @@ function toPayload(f) {
     engagement: num(f.engagement),
     linkClicks: num(f.linkClicks),
     feedback: nul(f.feedback),
+    liveLinks: f.liveLinks.split('\n').map((s) => s.trim()).filter(Boolean),
     adDetails:
       f.kind === 'AD'
         ? { ...f.ad, primaryText: nul(f.ad.primaryText), headline: nul(f.ad.headline), description: nul(f.ad.description), cta: nul(f.ad.cta), botcakeMessage: nul(f.ad.botcakeMessage), adSets: f.ad.adSets.filter((a) => a.targeting?.trim()) }
@@ -311,6 +314,9 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
   const del = useDeletePost();
   const dup = useDuplicatePost();
   const submit = useSubmitPost();
+  const syncMetrics = useSyncPostMetrics();
+  const { data: metricsOk } = useMetricsStatus(isAdmin);
+  const [syncNotes, setSyncNotes] = useState([]);
 
   useEffect(() => {
     if (post) {
@@ -500,7 +506,7 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
                               key={p.value}
                               onClick={() => togglePlacement(p.value)}
                               className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs ${on ? 'border-transparent text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}
-                              style={on ? { background: p.color } : undefined}
+                              style={on ? { background: deepen(p.color, 0.175) } : undefined}
                             >
                               {p.label}
                             </button>
@@ -673,7 +679,44 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
 
               {tab === 'metrics' && (
                 <div>
-                  <p className="mb-3 text-xs text-slate-500">Fill these in after the post goes live (from Meta Business Suite insights).</p>
+                  <div className="mb-4 space-y-1.5 rounded-lg border border-slate-200 p-3">
+                    <span className="label">Links to the published post</span>
+                    {readOnly ? (
+                      <Links links={form.liveLinks ? form.liveLinks.split('\n').filter(Boolean) : []} />
+                    ) : (
+                      <textarea
+                        className="input min-h-16 text-xs"
+                        placeholder={'One link per platform, e.g.\nhttps://www.facebook.com/…/posts/…\nhttps://www.instagram.com/p/…\nhttps://youtube.com/shorts/…'}
+                        value={form.liveLinks}
+                        onChange={set('liveLinks')}
+                      />
+                    )}
+                    {isAdmin && post && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          className="btn-secondary px-3 py-1.5 text-xs"
+                          disabled={syncMetrics.isPending || dirty || !post.liveLinks?.length}
+                          title={dirty ? 'Save the post first' : !post.liveLinks?.length ? 'Add and save the links first' : 'Fetch reacts, comments, shares and reach from the links'}
+                          onClick={() => syncMetrics.mutate(post.id, { onSuccess: (d) => setSyncNotes(d.notes || []) })}
+                        >
+                          {syncMetrics.isPending ? <Spinner className="h-3.5 w-3.5" /> : <RotateCcw className="h-3.5 w-3.5" />} Fetch the numbers now
+                        </button>
+                        {dirty && <span className="text-xs text-amber-700">Save first</span>}
+                        {post.metricsSyncedAt && <span className="text-xs text-slate-500">Last fetched {formatDateTime(post.metricsSyncedAt)}</span>}
+                      </div>
+                    )}
+                    <p className="text-xs text-slate-500">
+                      Numbers from Facebook and Instagram{metricsOk && !metricsOk.meta ? ' (once the Meta token is added on the server)' : ''} and YouTube
+                      {metricsOk && !metricsOk.youtube ? ' (once the Google key is added)' : ''} are fetched by themselves every few hours. TikTok and LinkedIn don’t share their numbers: type those in below.
+                    </p>
+                    {syncNotes.length > 0 && (
+                      <ul className="list-disc space-y-0.5 rounded bg-amber-50 py-1.5 pr-2 pl-6 text-xs break-words text-amber-800">
+                        {syncNotes.map((n, i) => <li key={i}>{n}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                  <p className="mb-3 text-xs text-slate-500">Or fill these in by hand after the post goes live (from Meta Business Suite insights).</p>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     {[['reacts', 'Reacts'], ['comments', 'Comments'], ['shares', 'Shares'], ['reach', 'Reach'], ['engagement', 'Engagement'], ['linkClicks', 'Link clicks']].map(([k, label]) => (
                       <Field key={k} label={label}>

@@ -28,6 +28,8 @@ export const postFields = z.object({
   hashtags: text(5000),
   pubmatLinks: z.array(z.string().max(2000)).max(30).optional(),
   referenceLink: text(2000),
+  // links to the published post on each platform, used to fetch its engagement
+  liveLinks: z.array(z.string().trim().max(2000).regex(/^https?:\/\/\S+$/i, 'Each live post link must start with https://')).max(20).optional(),
   remarks: text(),
   boost: z.enum(['ORGANIC', 'PAID', 'BOOSTED']).optional(),
   approverId: id.nullable().optional(),
@@ -117,5 +119,6 @@ export const userCreate = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters').max(200),
   role: z.enum(['ADMIN', 'CLIENT']),
   clientId: id.nullable().optional(),
+  emailNotify: z.boolean().optional(),
 });
-export const userUpdate = userCreate.partial().extend({ active: z.boolean().optional() });
+export const userUpdate = userCreate.partial().extend({ active: z.boolean().optional(), emailNotify: z.boolean().optional() });
