@@ -3,7 +3,7 @@ import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Check, ChevronDown, Downlo
 import { useBulkArchive, useBulkDelete, useBulkUpdate, useCreatePost, usePosts } from '../../api/hooks';
 import { FEEDBACK, OBJECTIVES, PLACEMENT, PLACEMENTS, PLAN_FORMATS, PLAN_LAYOUT_YEAR, STATUS, STATUSES } from '../../lib/constants';
 import { formatDate, monthBounds, monthName, todayISO, weekNumber, workdaysBefore } from '../../lib/dates';
-import { solutionColor, solutionOptions } from '../../lib/solutions';
+import { solutionOptions } from '../../lib/solutions';
 import { downloadCSV, toCSV } from '../../lib/csv';
 import { EmptyState, PillarDot, PillarTag, PlatformList, StatusBadge } from '../../components/ui';
 import { InAppLink } from '../../components/DriveViewer';
@@ -264,8 +264,7 @@ export const PLAN_EXTRA = [
 
 function PlanCells({ p, ro, edit, setStatus, pillarOpts, peopleOpts, assigneeOpts, pillarById, theme, linesFor, solutions, showExtra }) {
   const td = 'px-1 py-1.5';
-  const quiet = 'px-2 py-1 text-[13px] leading-5 text-slate-600';
-  const sol = solutionColor(p.featuredSolution);
+  const quiet = 'px-2 py-1 text-[13px] leading-5 text-slate-700';
   const links = (p.liveLinks || []).filter(isLink);
   return (
     <>
@@ -275,13 +274,9 @@ function PlanCells({ p, ro, edit, setStatus, pillarOpts, peopleOpts, assigneeOpt
       <td className={td}><div className={quiet}>{p.date ? monthName(Number(p.date.slice(5, 7))) : '—'}</div></td>
       <td className={td}><div className={`${quiet} text-center tabular-nums`}>{p.date ? weekNumber(p.date) : '—'}</div></td>
       <td className={td}>{ro ? <ReadText>{p.occasion}</ReadText> : <TextCell value={p.occasion} placeholder="—" onSave={(v) => edit(p, { occasion: v })} />}</td>
-      <td className={td}><div className={`${quiet} italic`} title="From the month's theme (Pillars & themes)">{theme?.title || '—'}</div></td>
-      <td className={td} style={sol ? { background: sol.bg } : undefined}>
-        {ro ? (
-          <div className="px-2 py-1 text-[13px] leading-5 font-semibold" style={{ color: sol?.fg }}>{p.featuredSolution || <span className="font-normal text-slate-400">—</span>}</div>
-        ) : (
-          <ComboCell value={p.featuredSolution} listId="plan-solutions" color={sol?.fg} bold onSave={(v) => edit(p, { featuredSolution: v })} />
-        )}
+      <td className={td}><div className={quiet} title="From the month's theme (Pillars & themes)">{theme?.title || '—'}</div></td>
+      <td className={td}>
+        {ro ? <ReadText>{p.featuredSolution}</ReadText> : <ComboCell value={p.featuredSolution} listId="plan-solutions" onSave={(v) => edit(p, { featuredSolution: v })} />}
       </td>
       <td className={td}>
         {ro ? (
@@ -530,10 +525,8 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
     else edit(post, { status });
   };
 
-  // the 2027 plan: solid headings with white text, like the Content Database sheet, in the app's burgundy
-  const headCls = plan
-    ? 'sticky top-0 z-10 border-b border-brand-800 bg-brand-700 px-2 py-2.5 text-left align-bottom text-xs font-semibold text-white'
-    : 'sticky top-0 z-10 border-b border-slate-200 bg-brand-50 px-2 py-2.5 text-left align-bottom text-xs font-semibold text-slate-600';
+  // same heading look for every year (2027 on only changes which columns there are)
+  const headCls = 'sticky top-0 z-10 border-b border-slate-200 bg-brand-50 px-2 py-2.5 text-left align-bottom text-xs font-semibold text-slate-600';
   // grip on the right edge of a column header: drag to resize, double-click to reset
   const ColGrip = ({ col }) =>
     col ? (
@@ -553,7 +546,7 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
     ) : null;
   const SortHead = ({ k, col = k, children, className = '' }) => (
     <th className={`${headCls} ${className}`}>
-      <button className={`inline-flex cursor-pointer items-center gap-1 text-left ${plan ? 'hover:text-brand-100' : 'hover:text-slate-900'}`} onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? -s.dir : 1 }))}>
+      <button className={`inline-flex cursor-pointer items-center gap-1 text-left hover:text-slate-900`} onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? -s.dir : 1 }))}>
         {children}
         {sort.key === k && (sort.dir === 1 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
       </button>
