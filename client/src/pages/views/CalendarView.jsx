@@ -16,7 +16,7 @@ function tint(hex, alpha = 0.18) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-// Each post in a day box shows: Featured solution · Content topic · Content format · Status
+// Each post in a day box shows: Featured solution · Content topic · Content format · Status · Approver
 // colored by the featured solution (the Master Calendar's colors); posts without one use their pillar's color
 function PostChip({ post, onOpen, draggable, compact }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: post.id, data: { post }, disabled: !draggable });
@@ -31,6 +31,7 @@ function PostChip({ post, onOpen, draggable, compact }) {
     opacity: isDragging ? 0.85 : 1,
   };
   const label = post.featuredSolution || post.pillar?.name;
+  const approver = post.approver?.name || post.approverName;
   return (
     <div
       ref={setNodeRef}
@@ -41,7 +42,7 @@ function PostChip({ post, onOpen, draggable, compact }) {
         e.stopPropagation();
         onOpen(post);
       }}
-      title={[post.featuredSolution, post.title, post.format, status?.label].filter(Boolean).join(' · ')}
+      title={[post.featuredSolution, post.title, post.format, status?.label, approver && `Approver: ${approver}`].filter(Boolean).join(' · ')}
       className={`group min-w-0 cursor-pointer overflow-hidden break-words rounded-md border-l-[3px] px-1.5 py-1 text-[11px] leading-tight text-slate-800 shadow-xs hover:ring-1 hover:ring-slate-300 ${draggable ? 'touch-none' : ''} ${isDragging ? 'shadow-lg' : ''}`}
     >
       {/* 1. featured solution */}
@@ -73,6 +74,12 @@ function PostChip({ post, onOpen, draggable, compact }) {
           </span>
         )}
       </div>
+      {/* 5. approver */}
+      {approver && (
+        <div className="mt-1 truncate text-[10px] text-slate-600">
+          <span className="text-slate-500">Approver:</span> <span className="font-medium text-slate-700">{approver}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -208,6 +215,11 @@ function Agenda({ weeks, month, mode, byDate, onOpen, onCreate, canCreate, weekd
                           )}
                           <PlacementChips placements={p.placements} size="xs" />
                         </span>
+                        {(p.approver?.name || p.approverName) && (
+                          <span className="mt-1 block text-xs text-slate-500">
+                            Approver: <span className="font-medium text-slate-700">{p.approver?.name || p.approverName}</span>
+                          </span>
+                        )}
                       </span>
                     </button>
                   </li>
