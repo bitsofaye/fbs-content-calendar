@@ -530,9 +530,9 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
     else edit(post, { status });
   };
 
-  // the 2027 plan: dark navy headings with white text, like the Content Database sheet
+  // the 2027 plan: solid headings with white text, like the Content Database sheet, in the app's burgundy
   const headCls = plan
-    ? 'sticky top-0 z-10 border-b border-[#163050] bg-[#1f3a5f] px-2 py-2.5 text-left align-bottom text-xs font-semibold text-white'
+    ? 'sticky top-0 z-10 border-b border-brand-800 bg-brand-700 px-2 py-2.5 text-left align-bottom text-xs font-semibold text-white'
     : 'sticky top-0 z-10 border-b border-slate-200 bg-brand-50 px-2 py-2.5 text-left align-bottom text-xs font-semibold text-slate-600';
   // grip on the right edge of a column header: drag to resize, double-click to reset
   const ColGrip = ({ col }) =>
@@ -553,7 +553,7 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
     ) : null;
   const SortHead = ({ k, col = k, children, className = '' }) => (
     <th className={`${headCls} ${className}`}>
-      <button className={`inline-flex cursor-pointer items-center gap-1 text-left ${plan ? 'hover:text-sky-200' : 'hover:text-slate-900'}`} onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? -s.dir : 1 }))}>
+      <button className={`inline-flex cursor-pointer items-center gap-1 text-left ${plan ? 'hover:text-brand-100' : 'hover:text-slate-900'}`} onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? -s.dir : 1 }))}>
         {children}
         {sort.key === k && (sort.dir === 1 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
       </button>

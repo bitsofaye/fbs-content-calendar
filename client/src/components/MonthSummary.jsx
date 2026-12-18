@@ -11,7 +11,7 @@ import { RecapList } from './PostsRecap';
 const NONE = [];
 
 const BOXES = [
-  { id: 'planned', label: 'Planned posts', icon: CalendarRange, color: '#1f3a5f', statuses: null },
+  { id: 'planned', label: 'Planned posts', icon: CalendarRange, color: 'var(--color-brand-600)', statuses: null },
   { id: 'published', label: 'Published', icon: CheckCircle2, color: '#16a34a', statuses: ['PUBLISHED', 'BOOSTED'] },
   { id: 'progress', label: 'In progress', icon: Hammer, color: '#0284c7', statuses: ['IN_PROGRESS', 'CREATED', 'EDITED', 'TO_EDIT'] },
   { id: 'approval', label: 'For approval', icon: Clock, color: '#d97706', statuses: ['FOR_APPROVAL'] },
@@ -30,14 +30,14 @@ export default function MonthSummary({ client, month, theme, onOpen }) {
 
   return (
     <section className="card overflow-hidden">
-      <div className="h-1" style={{ background: '#1f3a5f' }} />
+      <div className="h-1 bg-gradient-to-r from-brand-700 to-brand-500" />
       <div className="grid gap-3 p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_repeat(4,minmax(0,1fr))]">
         {/* theme of the month */}
         <div className="min-w-0 rounded-lg border border-slate-200 px-3 py-2.5 sm:col-span-2 xl:col-span-1">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
             <Sparkles className="h-3.5 w-3.5 text-brand-600" /> Theme of the month
           </div>
-          <div className="mt-0.5 text-base leading-snug font-semibold break-words text-[#1f3a5f]">
+          <div className="mt-0.5 text-base leading-snug font-semibold break-words text-brand-700">
             {theme?.title || <span className="font-normal text-slate-400">No theme set for {monthLabel(month)}</span>}
           </div>
           {theme?.weeklyFocus?.length > 0 && (
