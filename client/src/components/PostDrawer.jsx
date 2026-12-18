@@ -9,6 +9,7 @@ import { solutionColor, solutionOptions } from '../lib/solutions';
 import { formatDate, formatDateTime } from '../lib/dates';
 import { PillarTag, PlacementChips, Spinner, StatusBadge } from './ui';
 import MaterialPreview from './MaterialPreview';
+import NewPostPlanForm from './NewPostPlanForm';
 import DrivePicker from './DrivePicker';
 import { InAppLink } from './DriveViewer';
 import { useStatusChange } from './StatusChange';
@@ -418,6 +419,8 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
   const pillars = useMemo(() => (client.pillars || []).filter((p) => p.active || p.id === form.pillarId), [client.pillars, form.pillarId]);
   const pillar = (client.pillars || []).find((p) => p.id === form.pillarId);
   const readOnly = !canEdit;
+  // FBS adding a post: every Content Plan field on one page instead of tabs
+  const onePage = isNew && isAdmin;
   // approve / request changes only while a post is waiting for approval, and (FBS) only by its approver
   const canReview = canReviewPost(user, post);
   const waitingOnOther = post?.status === 'FOR_APPROVAL' && !canReview;
@@ -518,6 +521,7 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
           }
         />
 
+        {!onePage && (
         <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 px-3 sm:px-5">
           {tabs.map(([id, label]) => (
             <button
@@ -529,10 +533,13 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
             </button>
           ))}
         </nav>
+        )}
 
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-          <div className="mx-auto w-full max-w-6xl">
-          {!isNew && isLoading ? (
+          <div className={`mx-auto w-full ${onePage ? 'max-w-7xl' : 'max-w-6xl'}`}>
+          {onePage ? (
+            <NewPostPlanForm client={client} post={post} form={form} set={set} setForm={setForm} togglePlacement={togglePlacement} pillars={pillars} people={people} openDrive={() => setDriveOpen(true)} />
+          ) : !isNew && isLoading ? (
             <div className="flex justify-center py-10"><Spinner /></div>
           ) : (
             <>
