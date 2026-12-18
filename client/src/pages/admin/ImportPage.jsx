@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileUp, Info, Upload } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, Columns3, Download, FileUp, Info, Sparkles, Upload } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { useClients } from '../../api/hooks';
@@ -10,7 +10,7 @@ import { formatDate } from '../../lib/dates';
 import { downloadCSV, toCSV } from '../../lib/csv';
 import { PlacementChips } from '../../components/ui';
 
-// The headings every CSV must have in its first row (cells may be empty, except Topic).
+// The template's headings. Any other layout works too: the columns are matched in the preview.
 // They match the Content plan's Export CSV, so an exported month can be imported back as is.
 const REQUIRED_HEADINGS = ['Date', 'Time', 'Pillar / Service', 'Topic', 'Type', 'Platforms', 'Status', 'Approver', 'Format', 'Story board', 'Caption', 'Hashtags', 'Pubmat links', 'Remarks'];
 
@@ -31,15 +31,16 @@ export default function ImportPage() {
   const cid = clientId || clients.find((c) => c.slug === 'fbs')?.id || clients[0]?.id;
   const client = clients.find((c) => c.id === cid);
 
-  async function runPreview(e) {
-    e.preventDefault();
+  // mapping: the person's match of each column (from "Match your columns"); left out the app guesses
+  async function runPreview(e, mapping) {
+    e?.preventDefault();
     if (!file) return;
     if (!/\.csv$/i.test(file.name)) return toast.error('Choose a .csv file. In Excel or Google Sheets: File → Save as / Download → CSV.');
     setBusy(true);
     setResult(null);
     try {
       const csv = await file.text();
-      const { data } = await api.post('/import/preview-csv', { clientId: cid, csv }, { timeout: 120000 });
+      const { data } = await api.post('/import/preview-csv', { clientId: cid, csv, ...(mapping ? { mapping, headerRow: preview?.headerRow } : {}) }, { timeout: 120000 });
       setPreview(data);
       setRows(data.posts.map((p) => ({ ...p, include: !p.alreadyImported })));
       setShowHelp(false);
@@ -67,6 +68,14 @@ export default function ImportPage() {
     }
   }
 
+  // change which field one column goes to, and read the file again with that
+  const remap = (index, field) => {
+    const mapping = preview.columns.map((c) => c.field);
+    mapping[index] = field || null;
+    runPreview(null, mapping);
+  };
+  const resetMapping = () => runPreview(null, preview.columns.map((c) => c.guessed));
+
   const selected = rows.filter((r) => r.include).length;
   const setRow = (key, patch) => setRows((rs) => rs.map((r) => (r.importSource === key ? { ...r, ...patch } : r)));
   const pillarNames = useMemo(() => [...new Set(rows.map((r) => r.pillarName).filter(Boolean))].sort(), [rows]);
@@ -91,14 +100,19 @@ export default function ImportPage() {
         </button>
         {showHelp && (
           <div className="space-y-3 border-t border-slate-100 px-4 pt-3 pb-4 text-sm text-slate-600">
-            <p>The <b>first row</b> of your file must have these headings:</p>
+            <p>
+              <b>Any layout works.</b> Use your own sheet as it is: the app reads your headings (and what is in the cells) and matches each
+              column to the right place in the calendar. You can check and change every match in the preview before anything is saved.
+            </p>
+            <p>If you are starting a new file, these are the headings the app knows best:</p>
             <div className="flex flex-wrap gap-1.5">
               {REQUIRED_HEADINGS.map((h) => (
                 <span key={h} className={`rounded-md px-2 py-1 text-xs font-medium ${h === 'Topic' ? 'bg-brand-700 text-white' : 'bg-brand-50 text-brand-700'}`}>{h}</span>
               ))}
             </div>
             <ul className="list-disc space-y-1 pl-5">
-              <li>All headings must be there, even if the column is empty. Only <b>Topic</b> must be filled in on every row.</li>
+              <li>Only one column is a must: the post's <b>topic / title</b>. Everything else is optional; columns you don't need are left out.</li>
+              <li>Titles or blank rows above the table are fine; the app finds the heading row.</li>
               <li>One post per row. Rows with a <b>Date</b> go on the Calendar and Content plan; rows without a date go to the Idea bank.</li>
               <li>
                 Save the file as <b>CSV</b> (Excel: <i>Save As → CSV UTF-8</i>; Google Sheets: <i>Download → .csv</i>), or{' '}
@@ -157,6 +171,10 @@ export default function ImportPage() {
       )}
 
       {preview && (
+        <ColumnMatcher preview={preview} busy={busy} onChange={remap} onReset={resetMapping} />
+      )}
+
+      {preview && !preview.needsTopic && (
         <>
           <div className="grid gap-3 md:grid-cols-3">
             <div className="card p-4 text-sm">
@@ -170,9 +188,9 @@ export default function ImportPage() {
             </div>
             <div className="card p-4 text-sm">
               <div className="mb-1 text-xs font-medium text-slate-500">Columns used</div>
-              <p className="text-xs text-slate-700">{preview.columnsFound.join(', ')}</p>
-              {preview.unknownHeaders.length > 0 && <p className="mt-1 text-xs text-slate-500">Ignored: {preview.unknownHeaders.join(', ')}</p>}
-              {Object.keys(preview.approvers).length > 0 && (
+              <p className="text-xs text-slate-700">{preview.columnsFound.join(', ') || '—'}</p>
+              {preview.unknownHeaders.length > 0 && <p className="mt-1 text-xs text-slate-500">Not imported: {preview.unknownHeaders.join(', ')}</p>}
+              {Object.keys(preview.approvers || {}).length > 0 && (
                 <ul className="mt-2 space-y-0.5 text-xs">
                   {Object.entries(preview.approvers).map(([name, match]) => (
                     <li key={name}>
@@ -181,7 +199,7 @@ export default function ImportPage() {
                   ))}
                 </ul>
               )}
-              {preview.pillarsToCreate.length > 0 && <p className="mt-2 text-xs text-slate-600">New pillars to create: {preview.pillarsToCreate.join(', ')}</p>}
+              {preview.pillarsToCreate?.length > 0 && <p className="mt-2 text-xs text-slate-600">New pillars to create: {preview.pillarsToCreate.join(', ')}</p>}
             </div>
             <div className="card p-4 text-sm">
               <div className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500"><AlertTriangle className="h-3.5 w-3.5 text-amber-500" /> Check these ({preview.warnings.length})</div>
@@ -254,6 +272,77 @@ export default function ImportPage() {
             </div>
           </div>
         </>
+      )}
+    </div>
+  );
+}
+
+// "Match your columns": every heading of the file, a few of its values, and where it goes in the calendar.
+// Changing one reads the file again with the new match.
+function ColumnMatcher({ preview, busy, onChange, onReset }) {
+  const [open, setOpen] = useState(true);
+  const cols = preview.columns || [];
+  const changed = cols.some((c) => c.field !== c.guessed);
+  const used = cols.filter((c) => c.field).length;
+  return (
+    <div className={`card overflow-hidden ${preview.needsTopic ? 'border-amber-300 ring-2 ring-amber-200' : ''}`}>
+      <button type="button" className="flex w-full cursor-pointer items-center gap-2 px-4 py-3 text-left" onClick={() => setOpen((v) => !v)}>
+        <Columns3 className="h-4 w-4 shrink-0 text-brand-700" />
+        <span className="font-medium text-slate-800">Match your columns</span>
+        <span className="text-xs text-slate-500">· {used} of {cols.length} columns used</span>
+        {busy && <span className="text-xs text-brand-700">Reading again…</span>}
+        <ChevronDown className={`ml-auto h-4 w-4 text-slate-500 transition ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="border-t border-slate-100">
+          {preview.needsTopic ? (
+            <p className="flex items-start gap-2 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>Which column has the post's <b>topic / title</b>? Pick <b>Topic</b> for it below and the posts will show.</span>
+            </p>
+          ) : (
+            <p className="flex items-start gap-2 px-4 py-2 text-xs text-slate-500">
+              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600" />
+              <span>The app matched your headings to the calendar. Check them, and change any that went to the wrong place. Pick <i>Don't import</i> to leave a column out.</span>
+              {changed && <button type="button" className="ml-auto shrink-0 font-medium text-brand-700 underline underline-offset-2" onClick={onReset}>Use the app's guess again</button>}
+            </p>
+          )}
+          <div className="max-h-[50vh] overflow-auto">
+            <table className="w-full min-w-[640px] text-xs">
+              <thead className="sticky top-0 bg-slate-50 text-left text-[11px] text-slate-500 uppercase">
+                <tr>
+                  <th className="px-3 py-2">Your column</th>
+                  <th className="px-3 py-2">Example values</th>
+                  <th className="w-6" />
+                  <th className="px-3 py-2">Goes to</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {cols.map((c) => (
+                  <tr key={c.index} className={c.field ? '' : 'text-slate-400'}>
+                    <td className="px-3 py-1.5 font-medium whitespace-nowrap text-slate-700">{c.heading}</td>
+                    <td className="max-w-[360px] px-3 py-1.5">
+                      {c.samples.length ? <span className="line-clamp-2">{c.samples.join(' · ')}</span> : <i>empty</i>}
+                    </td>
+                    <td><ArrowRight className="h-3.5 w-3.5 text-slate-300" /></td>
+                    <td className="px-3 py-1.5">
+                      <select
+                        className={`input py-0.5 text-xs ${c.field === 'title' ? 'border-brand-400 font-medium text-brand-800' : !c.field ? 'text-slate-400' : ''}`}
+                        value={c.field || ''}
+                        disabled={busy}
+                        onChange={(e) => onChange(c.index, e.target.value)}
+                      >
+                        <option value="">— Don't import —</option>
+                        {preview.fields.map((f) => <option key={f.field} value={f.field}>{f.label}{f.required ? ' (needed)' : ''}</option>)}
+                      </select>
+                      {c.field && c.field !== c.guessed && <span className="ml-1 text-[10px] text-brand-700">changed</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
     </div>
   );

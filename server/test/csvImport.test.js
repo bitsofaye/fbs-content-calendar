@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseContentCsv, parseCsvText } from '../src/importers/csvImport.js';
+import { fieldForHeading, parseContentCsv, parseCsvText } from '../src/importers/csvImport.js';
 
 const HEAD = 'Date,Time,Pillar / Service,Topic,Type,Platforms,Status,Approver,Format,Story board,Caption,Hashtags,Pubmat links,Remarks';
 
@@ -13,9 +13,21 @@ describe('parseCsvText', () => {
   });
 });
 
+describe('fieldForHeading', () => {
+  it('matches exact and close headings', () => {
+    expect(fieldForHeading('Publishing Date (PH time)')).toBe('date');
+    expect(fieldForHeading('FB Caption')).toBe('caption');
+    expect(fieldForHeading('Content Pillar')).toBe('pillar');
+    expect(fieldForHeading('Link clicks')).toBe('linkClicks');
+    expect(fieldForHeading('Day')).toBe(null);
+    expect(fieldForHeading('Something else')).toBe(null);
+  });
+});
+
 describe('parseContentCsv', () => {
-  it('rejects a file missing required headings and names them', () => {
-    expect(() => parseContentCsv('Topic,Date\nx,2026-01-01')).toThrow(/Missing headings: Time, Pillar \/ Service/);
+  it('accepts a file with only some headings', () => {
+    const r = parseContentCsv('Topic,Date\nx,2026-01-01');
+    expect(r.posts[0]).toMatchObject({ title: 'x', date: '2026-01-01' });
   });
 
   it('accepts empty columns; only Topic needs a value', () => {
@@ -41,6 +53,41 @@ describe('parseContentCsv', () => {
       pubmatLinks: ['https://a.b/c', 'https://d.e/f'],
     });
     expect(r.warnings).toHaveLength(0);
+  });
+
+  it('reads a sheet in its own layout: title rows above, other headings, columns guessed from their cells', () => {
+    const csv = [
+      'December Content Plan,,,,',
+      ',,,,',
+      'Post Idea,When,Where,Progress,FB Caption,Notes,Extra notes,Col',
+      'Holiday greeting,"Dec 24, 2026 10:00 AM",FB & IG,Draft,Merry Christmas! #fbs,check logo,ask client,https://drive.google.com/x',
+    ].join('\n');
+    const r = parseContentCsv(csv);
+    expect(r.columns[0].heading).toBe('Post Idea');
+    expect(r.posts[0]).toMatchObject({
+      title: 'Holiday greeting',
+      date: '2026-12-24',
+      time: '10:00',
+      placements: ['FB_POST', 'IG_POST'],
+      status: 'IN_PROGRESS',
+      caption: 'Merry Christmas!',
+      hashtags: '#fbs',
+      remarks: 'check logo\nask client',
+      pubmatLinks: ['https://drive.google.com/x'],
+    });
+    expect(r.columns.find((c) => c.heading === 'Col').field).toBe('pubmatLinks');
+  });
+
+  it('uses the columns as matched by the person, and asks for a Topic when none is found', () => {
+    const csv = 'A,B\n2026-03-01,Launch post\n';
+    const auto = parseContentCsv(csv);
+    expect(auto.posts[0]).toMatchObject({ title: 'Launch post', date: '2026-03-01' });
+    const none = parseContentCsv(csv, { mapping: ['date', null] });
+    expect(none.needsTopic).toBe(true);
+    const mine = parseContentCsv(csv, { mapping: [null, 'remarks'] });
+    expect(mine.needsTopic).toBe(true);
+    const ok = parseContentCsv(csv, { mapping: ['date', 'title'] });
+    expect(ok.posts[0]).toMatchObject({ title: 'Launch post', date: '2026-03-01' });
   });
 
   it('warns about values it cannot read and gives stable keys for re-imports', () => {

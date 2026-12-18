@@ -80,6 +80,13 @@ const STATUS_MAP = {
   posted: 'PUBLISHED',
   completed: 'PUBLISHED',
   boosted: 'BOOSTED',
+  // other words people use in their own sheets
+  draft: 'IN_PROGRESS', drafting: 'IN_PROGRESS', ongoing: 'IN_PROGRESS', wip: 'IN_PROGRESS', todo: 'IN_PROGRESS', pending: 'IN_PROGRESS',
+  notstarted: 'IDEA', planned: 'IDEA', done: 'CREATED',
+  forreview: 'FOR_APPROVAL', review: 'FOR_APPROVAL', pendingapproval: 'FOR_APPROVAL', forclientapproval: 'FOR_APPROVAL', submitted: 'FOR_APPROVAL',
+  forrevision: 'TO_EDIT', revision: 'TO_EDIT', revise: 'TO_EDIT', forediting: 'TO_EDIT', needsedits: 'TO_EDIT',
+  ready: 'APPROVED', readytopost: 'APPROVED', live: 'PUBLISHED', uploaded: 'PUBLISHED',
+  hold: 'ON_HOLD', paused: 'ON_HOLD', cancelled: 'ON_HOLD', canceled: 'ON_HOLD', moved: 'RESCHEDULE',
 };
 
 export function mapStatus(raw) {
@@ -114,6 +121,11 @@ const PLACEMENT_MAP = {
   tiktok: 'TIKTOK',
   story: 'STORY',
   stories: 'STORY',
+  // short names people use in their own sheets
+  fb: 'FB_POST', facebookpage: 'FB_POST', fbpage: 'FB_POST', ig: 'IG_POST', igfeed: 'IG_POST', instagramfeed: 'IG_POST',
+  li: 'LINKEDIN_POST', linkedinpage: 'LINKEDIN_POST', fbreel: 'FB_REELS', igreel: 'IG_REELS', instagramreel: 'IG_REELS', reels: 'IG_REELS', reel: 'IG_REELS',
+  yt: 'YT_VIDEO', ytvideo: 'YT_VIDEO', youtubeshort: 'YT_SHORTS', tiktokvideo: 'TIKTOK', tt: 'TIKTOK',
+  igstory: 'STORY', fbstory: 'STORY', instagramstory: 'STORY', facebookstory: 'STORY',
 };
 
 export function mapPlacements(values) {

@@ -16,16 +16,22 @@ router.use(requireAdmin);
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Step 1: the CSV text → preview rows (nothing is written)
-const csvPreviewSchema = z.object({ clientId: z.string().min(1), csv: z.string().min(1, 'The file is empty').max(4_500_000) });
+// mapping: the person's own match of each column to a field (from the preview), or left out to let the app guess
+const csvPreviewSchema = z.object({
+  clientId: z.string().min(1),
+  csv: z.string().min(1, 'The file is empty').max(4_500_000),
+  mapping: z.array(z.string().max(40).nullable()).max(300).optional(),
+  headerRow: z.number().int().min(0).max(50).optional(),
+});
 
 router.post('/preview-csv', validate(csvPreviewSchema), async (req, res) => {
-  const { clientId, csv } = req.valid.body;
+  const { clientId, csv, mapping, headerRow } = req.valid.body;
   const client = await prisma.client.findUnique({ where: { id: clientId } });
   if (!client) throw notFound('Choose the client to import into');
 
   let parsed;
   try {
-    parsed = parseContentCsv(csv);
+    parsed = parseContentCsv(csv, { mapping, headerRow });
   } catch (e) {
     throw badRequest(e.message);
   }
