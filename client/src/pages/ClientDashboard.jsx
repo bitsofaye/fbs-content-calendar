@@ -330,7 +330,7 @@ export default function ClientDashboard() {
           </div>
         )}
 
-        {view !== 'ideas' && view !== 'calendar' && <PostsRecap client={client} onOpen={openPost} />}
+        {!['ideas', 'calendar', 'sheet', 'board'].includes(view) && <PostsRecap client={client} onOpen={openPost} />}
 
         {/* filters */}
         <div className="flex flex-wrap items-center gap-2">
