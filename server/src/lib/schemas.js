@@ -118,6 +118,9 @@ export const themeUpsert = z.object({
   weeklyFocus: z.array(z.object({ week: z.number().int().min(1).max(6), focus: z.string().max(1000) })).max(6).nullable().optional(),
   notes: z.string().max(5000).nullable().optional(),
   featured: z.string().trim().max(200).nullable().optional(),
+  headline: z.string().trim().max(500).nullable().optional(),
+  supporting: z.string().trim().max(500).nullable().optional(),
+  objective: z.string().trim().max(1000).nullable().optional(),
 });
 
 export const userCreate = z.object({

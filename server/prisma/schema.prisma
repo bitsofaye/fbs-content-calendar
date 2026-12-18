@@ -157,6 +157,9 @@ model MonthlyTheme {
   weeklyFocus Json? // [{ week: 1, focus: "Local SEO | Keywords Guide" }, ...]
   notes       String?
   featured    String? // the solution / service featured this month
+  headline    String? // the month's campaign headline (Yearly overview)
+  supporting  String? // supporting solutions / services, comma-separated
+  objective   String? // the key marketing objective for the month
 
   @@unique([clientId, year, month])
 }

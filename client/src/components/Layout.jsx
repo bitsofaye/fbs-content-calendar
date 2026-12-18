@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   ArrowLeft, AtSign, BarChart3, Bell, CalendarDays, CheckCircle2, Inbox, CheckSquare, ChevronDown, Link2, RotateCcw, ChevronRight, ChevronsUpDown, Columns3, FileSpreadsheet, FolderOpen, LayoutDashboard, Lightbulb, LogOut, Menu, Moon, Rows3, Search, Settings2, Star, Sun, Table2, Tags,
-  CircleHelp, UserCircle, Users, X,
+  CalendarRange, CircleHelp, PartyPopper, UserCircle, Users, X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useClients, useNotifications, useOverview, usePosts } from '../api/hooks';
@@ -186,6 +186,8 @@ function CalendarLinks({ slug, showBoard, ideaAlerts = 0 }) {
           <ViewLink slug={slug} view="calendar" icon={CalendarDays}>Calendar</ViewLink>
           <ViewLink slug={slug} view="sheet" icon={Table2}>Content plan</ViewLink>
           {showBoard && <ViewLink slug={slug} view="board" icon={Columns3}>Status board</ViewLink>}
+          <ViewLink slug={slug} view="year" icon={CalendarRange}>Yearly overview</ViewLink>
+          <ViewLink slug={slug} view="holidays" icon={PartyPopper}>Holidays & occasions</ViewLink>
         </div>
       </div>
       <div data-tour="ideas">
@@ -414,7 +416,7 @@ function Sidebar({ onNavigate }) {
   );
 }
 
-const VIEW_LABEL = { calendar: 'Calendar', sheet: 'Content plan', daily: "What's today", board: 'Status board', ideas: 'Idea bank' };
+const VIEW_LABEL = { calendar: 'Calendar', sheet: 'Content plan', daily: "What's today", board: 'Status board', ideas: 'Idea bank', year: 'Yearly overview', holidays: 'Holidays & occasions' };
 const ADMIN_PAGES = {
   '/admin/today': ["What's today"],
   '/admin/approvals': ['Approvals'],

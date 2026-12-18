@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
   BarChart3, CalendarCheck, CalendarDays, CalendarRange, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Clock, Columns3, Eye, Lightbulb, ListChecks, Plus,
-  MoreHorizontal, Rows3, Search, SlidersHorizontal, Sparkles, Star, Table2, Wand2, X,
+  MoreHorizontal, PartyPopper, Rows3, Search, SlidersHorizontal, Sparkles, Star, Table2, Wand2, X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useClient, useClientDashboard, useGenerateMonth, usePosts, useThemes, useUserOptions } from '../api/hooks';
@@ -19,6 +19,8 @@ import SheetView from './views/SheetView';
 import DailyView from './views/DailyView';
 import BoardView from './views/BoardView';
 import IdeasView from './views/IdeasView';
+import YearView from './views/YearView';
+import HolidaysView from './views/HolidaysView';
 import { askConfirm } from '../components/ConfirmDialog';
 import CalendarSwitchNotice from '../components/CalendarSwitchNotice';
 
@@ -27,8 +29,12 @@ const VIEWS = [
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'sheet', label: 'Content plan', icon: Table2 },
   { id: 'board', label: 'Status board', icon: Columns3 },
+  { id: 'year', label: 'Yearly overview', icon: CalendarRange },
+  { id: 'holidays', label: 'Holidays & occasions', icon: PartyPopper },
   { id: 'ideas', label: 'Idea bank', icon: Lightbulb },
 ];
+// pages that show the whole year (their own year switch, no filters)
+const YEAR_VIEWS = ['year', 'holidays'];
 
 const NONE = [];
 const FILTER_KEYS =['status', 'placement', 'pillarId', 'approverId', 'kind', 'q'];
@@ -93,7 +99,7 @@ export default function ClientDashboard() {
     return { from: bounds.from, to: bounds.to };
   }, [view, calMode, day, month, bounds.from, bounds.to]);
 
-  const needsDated = view !== 'ideas';
+  const needsDated = view !== 'ideas' && !YEAR_VIEWS.includes(view);
   const needsIdeas = view === 'ideas';
   const postsQ = usePosts({ clientId: client?.id, ...range, ...filters }, { enabled: needsDated });
   const ideasQ = usePosts({ clientId: client?.id, undated: 'true', ...filters, status: undefined }, { enabled: needsIdeas });
@@ -313,7 +319,7 @@ export default function ClientDashboard() {
         {/* Calendar: the month at a glance (theme, featured solution, post counts) in place of the recap */}
         {view === 'calendar' && <MonthSummary client={client} month={month} theme={theme} onOpen={openPost} />}
 
-        {theme && view !== 'calendar' && (
+        {theme && view !== 'calendar' && !YEAR_VIEWS.includes(view) && (
           <div className="card flex flex-wrap items-start gap-x-6 gap-y-1 border-l-4 px-4 py-3" style={{ borderLeftColor: client.brandColor }}>
             <div>
               <div className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">Monthly theme</div>
@@ -333,6 +339,8 @@ export default function ClientDashboard() {
         {!['ideas', 'calendar', 'sheet', 'board'].includes(view) && <PostsRecap client={client} onOpen={openPost} />}
 
         {/* filters */}
+        {!YEAR_VIEWS.includes(view) && (
+        <>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -382,11 +390,15 @@ export default function ClientDashboard() {
           </select>
         </div>
         )}
+        </>
+        )}
 
         {view === 'calendar' && <CalendarView {...shared} mode={calMode} />}
         {view === 'sheet' && <SheetView {...shared} people={people} theme={theme} />}
         {view === 'daily' && <DailyView {...shared} />}
         {view === 'board' && <BoardView {...shared} />}
+        {view === 'year' && <YearView client={client} month={month} isAdmin={isAdmin} onMonth={(m) => update({ month: m })} onOpenMonth={(m) => update({ view: null, month: m, day: `${m}-01` })} />}
+        {view === 'holidays' && <HolidaysView client={client} month={month} isAdmin={isAdmin} onMonth={(m) => update({ month: m })} onCreate={newPost} />}
         {view === 'ideas' && <IdeasView {...shared} loading={ideasQ.isFetching} />}
       </div>
 

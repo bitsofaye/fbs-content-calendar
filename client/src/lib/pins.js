@@ -12,6 +12,8 @@ export const CALENDAR_PAGES = [
   { id: 'calendar', label: 'Calendar' },
   { id: 'sheet', label: 'Content plan' },
   { id: 'board', label: 'Status board' },
+  { id: 'year', label: 'Yearly overview' },
+  { id: 'holidays', label: 'Holidays & occasions' },
   { id: 'ideas', label: 'Idea bank' },
   { id: 'results', label: 'Results' },
   { id: 'drive', label: 'Drive links' },

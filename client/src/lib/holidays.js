@@ -1,3 +1,5 @@
+import { isDayOff, OCCASIONS } from './occasions';
+
 // Philippine holidays shown as an overlay on the calendar.
 // Based on the usual regular / special non-working days. Movable dates marked (tentative) depend on
 // the official proclamation — update this list when Malacañang releases it.
@@ -25,3 +27,6 @@ export const PH_HOLIDAYS = {
   '2026-12-31': 'Last Day of the Year',
   '2027-01-01': "New Year's Day",
 };
+
+// 2027 on: the day-off holidays from the Holidays & occasions list
+for (const o of OCCASIONS) if (!o.end && isDayOff(o) && !PH_HOLIDAYS[o.start]) PH_HOLIDAYS[o.start] = o.name;
