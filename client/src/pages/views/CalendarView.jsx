@@ -30,7 +30,6 @@ function PostChip({ post, onOpen, draggable, compact }) {
     zIndex: isDragging ? 50 : undefined,
     opacity: isDragging ? 0.85 : 1,
   };
-  const label = post.featuredSolution || post.pillar?.name;
   const approver = post.approver?.name || post.approverName;
   return (
     <div
@@ -46,21 +45,21 @@ function PostChip({ post, onOpen, draggable, compact }) {
       className={`group min-w-0 cursor-pointer overflow-hidden break-words rounded-md border-l-[3px] px-1.5 py-1 text-[11px] leading-tight text-slate-800 shadow-xs hover:ring-1 hover:ring-slate-300 ${draggable ? 'touch-none' : ''} ${isDragging ? 'shadow-lg' : ''}`}
     >
       {/* 1. featured solution */}
-      {label && (
-        <div className="truncate text-[10px] font-bold tracking-wide uppercase" style={{ color }}>
-          {!post.featuredSolution && post.pillar?.icon && <span className="mr-0.5" aria-hidden>{post.pillar.icon}</span>}
-          {label}
-        </div>
-      )}
+      <div className="truncate text-[10px] font-bold tracking-wide uppercase" style={{ color }}>
+        {post.featuredSolution || <span className="font-medium normal-case text-slate-400">No featured solution</span>}
+      </div>
       {/* 2. content topic */}
       <div className={`mt-0.5 font-semibold text-slate-900 ${compact ? 'line-clamp-2' : 'line-clamp-3'}`}>
         {post.kind === 'AD' && <b className="text-fuchsia-700">AD · </b>}
         {post.time && <span className="font-normal text-slate-500">{post.time} </span>}
         {post.title}
       </div>
-      {/* 3. format and 4. status */}
+      {/* 3. format */}
+      <div className="mt-1 truncate text-[10px] text-slate-600">
+        <span className="text-slate-500">Format:</span> <span className="font-medium text-slate-700">{post.format || '—'}</span>
+      </div>
+      {/* 4. status */}
       <div className="mt-1 flex flex-wrap items-center gap-1">
-        {post.format && <span className="max-w-full truncate rounded bg-white/70 px-1 py-px text-[10px] text-slate-700">{post.format}</span>}
         {status && (
           <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] font-medium ring-1 ring-inset ${status.cls}`}>
             <span className="h-1.5 w-1.5 rounded-full" style={{ background: status.dot }} />
@@ -204,9 +203,9 @@ function Agenda({ weeks, month, mode, byDate, onOpen, onCreate, canCreate, weekd
                           {p.featuredSolution ? (
                             <span className="rounded px-1.5 text-[11px] font-semibold" style={{ background: solutionColor(p.featuredSolution).bg, color: solutionColor(p.featuredSolution).fg }}>{p.featuredSolution}</span>
                           ) : (
-                            <span className="text-xs text-slate-500">{p.pillar?.name || 'Uncategorized'}</span>
+                            <span className="text-xs text-slate-400">No featured solution</span>
                           )}
-                          {p.format && <span className="text-xs text-slate-600">{p.format}</span>}
+                          <span className="text-xs text-slate-500">Format: <span className="font-medium text-slate-700">{p.format || '—'}</span></span>
                           {STATUS[p.status] && (
                             <span className={`inline-flex items-center gap-1 rounded-full px-1.5 text-[11px] font-medium ring-1 ring-inset ${STATUS[p.status].cls}`}>
                               <span className="h-1.5 w-1.5 rounded-full" style={{ background: STATUS[p.status].dot }} />
