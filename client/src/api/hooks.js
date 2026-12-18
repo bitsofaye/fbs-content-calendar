@@ -65,6 +65,17 @@ export const useThemes = (clientId, year) =>
     queryFn: async () => (await api.get('/themes', { params: clean({ clientId, year }) })).data.themes,
   });
 
+// Holidays & occasions of one calendar for one year
+export const useOccasions = (clientId, year) =>
+  useQuery({
+    queryKey: ['occasions', clientId, year],
+    enabled: Boolean(clientId && year),
+    queryFn: async () => (await api.get('/occasions', { params: { clientId, year } })).data.occasions,
+  });
+// FBS: which calendars / years already have occasions (to copy from)
+export const useOccasionYears = (enabled = true) =>
+  useQuery({ queryKey: ['occasions', 'years'], enabled, queryFn: async () => (await api.get('/occasions/years')).data.years });
+
 export const useClientDashboard = (key, range) =>
   useQuery({
     queryKey: ['dashboard', key, range],

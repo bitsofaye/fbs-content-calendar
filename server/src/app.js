@@ -8,6 +8,7 @@ import authRoutes from './routes/auth.js';
 import clientRoutes from './routes/clients.js';
 import pillarRoutes from './routes/pillars.js';
 import themeRoutes from './routes/themes.js';
+import occasionRoutes from './routes/occasions.js';
 import postRoutes from './routes/posts.js';
 import userRoutes from './routes/users.js';
 import dashboardRoutes from './routes/dashboard.js';
@@ -42,6 +43,7 @@ export function createApp() {
   app.use('/api/clients', requireAuth, clientRoutes);
   app.use('/api/pillars', requireAuth, pillarRoutes);
   app.use('/api/themes', requireAuth, themeRoutes);
+  app.use('/api/occasions', requireAuth, occasionRoutes);
   app.use('/api/posts', requireAuth, postRoutes);
   app.use('/api/users', requireAuth, userRoutes);
   app.use('/api/dashboard', requireAuth, dashboardRoutes);

@@ -114,13 +114,33 @@ export const themeUpsert = z.object({
   clientId: id,
   year: z.number().int().min(2000).max(2100),
   month: z.number().int().min(1).max(12),
-  title: z.string().trim().min(1).max(300),
+  title: z.string().trim().max(300).default(''),
   weeklyFocus: z.array(z.object({ week: z.number().int().min(1).max(6), focus: z.string().max(1000) })).max(6).nullable().optional(),
   notes: z.string().max(5000).nullable().optional(),
   featured: z.string().trim().max(200).nullable().optional(),
   headline: z.string().trim().max(500).nullable().optional(),
   supporting: z.string().trim().max(500).nullable().optional(),
   objective: z.string().trim().max(1000).nullable().optional(),
+  holidays: z.string().trim().max(2000).nullable().optional(),
+});
+
+const occasionFields = {
+  start: dateStr,
+  end: dateStr.nullable().optional(),
+  name: z.string().trim().min(1).max(300),
+  category: z.string().trim().max(120).nullable().optional(),
+  confirmation: z.string().trim().max(120).nullable().optional(),
+  source: z.string().trim().max(2000).nullable().optional(),
+  relevance: z.string().trim().max(2000).nullable().optional(),
+  solution: z.string().trim().max(200).nullable().optional(),
+};
+export const occasionCreate = z.object({ clientId: id, ...occasionFields });
+export const occasionUpdate = z.object(occasionFields).partial();
+export const occasionCopy = z.object({
+  clientId: id, // copy into this calendar…
+  year: z.number().int().min(2000).max(2100), // …for this year
+  fromClientId: id,
+  fromYear: z.number().int().min(2000).max(2100),
 });
 
 export const userCreate = z.object({

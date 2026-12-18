@@ -108,6 +108,7 @@ model Client {
   users   User[]
   pillars Pillar[]
   themes  MonthlyTheme[]
+  occasions Occasion[]
   posts   Post[]
   driveLinks DriveLink[]
 }
@@ -160,6 +161,7 @@ model MonthlyTheme {
   headline    String? // the month's campaign headline (Yearly overview)
   supporting  String? // supporting solutions / services, comma-separated
   objective   String? // the key marketing objective for the month
+  holidays    String? // major holidays & seasonal campaigns (empty = built from the Holidays & occasions list)
 
   @@unique([clientId, year, month])
 }
@@ -258,4 +260,22 @@ model ActivityLog {
   createdAt DateTime @default(now())
 
   @@index([postId])
+}
+
+// Holidays, observances and business seasons for one calendar (the "Holidays & occasions" tab)
+model Occasion {
+  id           String    @id @default(cuid())
+  clientId     String
+  client       Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  start        DateTime  @db.Date
+  end          DateTime? @db.Date // seasons run from start to end
+  name         String
+  category     String?
+  confirmation String? // Official, Provisional, Recurring…
+  source       String?
+  relevance    String? // marketing relevance
+  solution     String? // linked solution / service
+  createdAt    DateTime  @default(now())
+
+  @@index([clientId, start])
 }

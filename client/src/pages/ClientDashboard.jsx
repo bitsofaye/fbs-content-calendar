@@ -319,7 +319,7 @@ export default function ClientDashboard() {
         {/* Calendar: the month at a glance (theme, featured solution, post counts) in place of the recap */}
         {view === 'calendar' && <MonthSummary client={client} month={month} theme={theme} onOpen={openPost} />}
 
-        {theme && view !== 'calendar' && !YEAR_VIEWS.includes(view) && (
+        {theme?.title && view !== 'calendar' && !YEAR_VIEWS.includes(view) && (
           <div className="card flex flex-wrap items-start gap-x-6 gap-y-1 border-l-4 px-4 py-3" style={{ borderLeftColor: client.brandColor }}>
             <div>
               <div className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">Monthly theme</div>
@@ -336,7 +336,7 @@ export default function ClientDashboard() {
           </div>
         )}
 
-        {!['ideas', 'calendar', 'sheet', 'board'].includes(view) && <PostsRecap client={client} onOpen={openPost} />}
+        {!['ideas', 'calendar', 'sheet', 'board', ...YEAR_VIEWS].includes(view) && <PostsRecap client={client} onOpen={openPost} />}
 
         {/* filters */}
         {!YEAR_VIEWS.includes(view) && (

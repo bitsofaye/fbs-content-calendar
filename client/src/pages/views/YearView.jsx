@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { api } from '../../lib/api';
-import { useAdminMutation, usePosts, useThemes } from '../../api/hooks';
+import { useAdminMutation, useOccasions, usePosts, useThemes } from '../../api/hooks';
 import { OBJECTIVES } from '../../lib/constants';
 import { monthName } from '../../lib/dates';
 import { PH_HOLIDAYS } from '../../lib/holidays';
-import { OCCASIONS } from '../../lib/occasions';
 import { FBS_SOLUTIONS, isFbsClient, solutionColor } from '../../lib/solutions';
 import { PillarDot, Spinner } from '../../components/ui';
 
@@ -18,10 +17,10 @@ const shortDate = (s) => `${MON[Number(s.slice(5, 7)) - 1]} ${Number(s.slice(8, 
 const th = 'border-b border-slate-200 bg-brand-50 px-3 py-2.5 text-left align-bottom text-xs font-semibold text-slate-600';
 const td = 'border-b border-slate-100 px-3 py-2 align-top text-[13px] text-slate-700';
 
-// the month's holidays and seasons, from the Holidays & occasions list (or the calendar's holiday list)
-function monthOccasions(year, m) {
+// the month's holidays and seasons, from the Holidays & occasions tab (or the calendar's holiday list)
+function monthOccasions(occasions, year, m) {
   const key = `${year}-${String(m).padStart(2, '0')}`;
-  const list = OCCASIONS.filter((o) => o.start.startsWith(key)).map((o) => (o.end ? o.name : `${o.name} (${shortDate(o.start)})`));
+  const list = occasions.filter((o) => o.start.startsWith(key)).map((o) => (o.end ? o.name : `${o.name} (${shortDate(o.start)})`));
   if (list.length) return list;
   return Object.entries(PH_HOLIDAYS)
     .filter(([d]) => d.startsWith(key))
@@ -86,6 +85,7 @@ export default function YearView({ client, month, isAdmin, onMonth, onOpenMonth 
   const year = Number(month.slice(0, 4));
   const { data: posts = [], isFetching } = usePosts({ clientId: client.id, from: `${year}-01-01`, to: `${year}-12-31` });
   const { data: themes = [] } = useThemes(client.id, year);
+  const { data: occasions = [] } = useOccasions(client.id, year);
   const save = useAdminMutation((body) => api.put('/themes', body), ['themes'], 'Saved');
   const fbs = isFbsClient(client);
 
@@ -132,19 +132,19 @@ export default function YearView({ client, month, isAdmin, onMonth, onOpenMonth 
   const live = posts.filter(isLive).length;
 
   const saveTheme = (m, theme, field, value) => {
-    if (field === 'title' && !value) return; // a theme needs its title
     save.mutate({
       clientId: client.id,
       year,
       month: m,
-      title: theme?.title || value,
+      title: theme?.title ?? '',
       weeklyFocus: theme?.weeklyFocus ?? null,
       notes: theme?.notes ?? null,
       featured: theme?.featured ?? null,
       headline: theme?.headline ?? null,
+      holidays: theme?.holidays ?? null,
       supporting: theme?.supporting ?? null,
       objective: theme?.objective ?? null,
-      [field]: value || null,
+      [field]: field === 'title' ? value || '' : value || null,
     });
   };
 
@@ -157,7 +157,7 @@ export default function YearView({ client, month, isAdmin, onMonth, onOpenMonth 
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-semibold text-brand-700">{client.name}: {year} Marketing Overview</h2>
             <p className="text-xs text-slate-500">
-              Themes come from the monthly themes{isAdmin ? ' (edit them right here)' : ''}; post counts come live from the calendar. Click a month to open it.
+              {isAdmin ? 'Click any cell to fill it in for ' + year + '. ' : ''}Holidays come from the Holidays & occasions tab unless typed in; post counts come live from the calendar. Click a month to open it.
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -204,10 +204,10 @@ export default function YearView({ client, month, isAdmin, onMonth, onOpenMonth 
               const m = i + 1;
               const theme = themes.find((t) => t.month === m);
               const done = list.filter(isLive).length;
-              const occ = monthOccasions(year, m);
+              const occ = monthOccasions(occasions, year, m);
               const cell = (field, opts = {}) =>
                 isAdmin ? (
-                  <EditCell value={theme?.[field]} disabled={!theme && field !== 'title'} placeholder={!theme && field !== 'title' ? 'Add the theme first' : opts.placeholder} strong={opts.strong} onSave={(v) => saveTheme(m, theme, field, v)} />
+                  <EditCell value={theme?.[field]} placeholder={opts.placeholder} strong={opts.strong} onSave={(v) => saveTheme(m, theme, field, v)} />
                 ) : (
                   <span className={opts.strong ? 'font-semibold text-slate-800' : ''}>{theme?.[field] || <span className="text-slate-400">—</span>}</span>
                 );
@@ -219,15 +219,20 @@ export default function YearView({ client, month, isAdmin, onMonth, onOpenMonth 
                   <td className={td}>{cell('title', { strong: true, placeholder: 'Theme…' })}</td>
                   <td className={td}>{cell('headline')}</td>
                   <td className={td}>
-                    {isAdmin && theme ? (
+                    {isAdmin ? (
                       <>
-                        <EditCell value={theme.featured} onSave={(v) => saveTheme(m, theme, 'featured', v)} placeholder="e.g. FBS PAY" />
-                        {theme.featured && <div className="px-1.5"><SolutionPill name={theme.featured} /></div>}
+                        <EditCell value={theme?.featured} onSave={(v) => saveTheme(m, theme, 'featured', v)} placeholder="e.g. FBS PAY" />
+                        {theme?.featured && <div className="px-1.5"><SolutionPill name={theme.featured} /></div>}
                       </>
-                    ) : theme?.featured ? <SolutionPill name={theme.featured} /> : isAdmin ? <span className="text-slate-400">Add the theme first</span> : <span className="text-slate-400">—</span>}
+                    ) : <SolutionPill name={theme?.featured} />}
                   </td>
                   <td className={td}>{cell('supporting')}</td>
-                  <td className={`${td} text-slate-600`}>{occ.length ? occ.join('; ') : <span className="text-slate-400">—</span>}</td>
+                  <td className={`${td} text-slate-600`}>
+                    {/* typed text wins; left empty, it lists the month's holidays & occasions */}
+                    {isAdmin ? (
+                      <EditCell value={theme?.holidays} onSave={(v) => saveTheme(m, theme, 'holidays', v)} placeholder={occ.length ? occ.join('; ') : '—'} />
+                    ) : theme?.holidays || (occ.length ? occ.join('; ') : <span className="text-slate-400">—</span>)}
+                  </td>
                   <td className={td}>{cell('objective')}</td>
                   <td className={`${td} text-right font-semibold tabular-nums`}>{list.length}</td>
                   <td className={`${td} text-right tabular-nums text-green-700`}>{done}</td>
