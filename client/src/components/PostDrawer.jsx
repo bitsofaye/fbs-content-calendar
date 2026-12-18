@@ -4,7 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import {
   useAddComment, useCreatePost, useDeleteComment, useEditComment, useDeletePost, useDuplicatePost, useMetricsStatus, usePost, useSubmitPost, useSyncPostMetrics, useUpdatePost, useUserOptions,
 } from '../api/hooks';
-import { BOOSTS, FEEDBACK, FORMATS, PLACEMENTS, STATUSES, STATUS } from '../lib/constants';
+import { BOOSTS, FEEDBACK, FORMATS, OBJECTIVES, PLACEMENTS, PLAN_FORMATS, STATUSES, STATUS } from '../lib/constants';
+import { solutionColor, solutionOptions } from '../lib/solutions';
 import { formatDate, formatDateTime } from '../lib/dates';
 import { PillarTag, PlacementChips, Spinner, StatusBadge } from './ui';
 import MaterialPreview from './MaterialPreview';
@@ -18,6 +19,7 @@ import { askConfirm } from './ConfirmDialog';
 const EMPTY = {
   title: '', date: '', time: '', status: 'IN_PROGRESS', kind: 'ORGANIC', pillarId: '', placements: ['FB_POST', 'IG_POST', 'LINKEDIN_POST'],
   format: '', storyboard: '', graphicsIdea: '', titleDraft: '', caption: '', hashtags: '', pubmatLinks: '', referenceLink: '', remarks: '',
+  contentCode: '', occasion: '', featuredSolution: '', cta: '', objective: '', draftDue: '',
   boost: 'ORGANIC', approverId: '', assigneeId: '', reacts: '', comments: '', shares: '', reach: '', engagement: '', linkClicks: '', feedback: '', liveLinks: '',
   ad: { primaryText: '', headline: '', description: '', cta: '', adSets: [], botcakeMessage: '' },
 };
@@ -52,6 +54,12 @@ function toPayload(f) {
     pubmatLinks: f.pubmatLinks.split('\n').map((s) => s.trim()).filter(Boolean),
     referenceLink: nul(f.referenceLink),
     remarks: nul(f.remarks),
+    contentCode: nul(f.contentCode?.trim()),
+    occasion: nul(f.occasion?.trim()),
+    featuredSolution: nul(f.featuredSolution?.trim()),
+    cta: nul(f.cta?.trim()),
+    objective: nul(f.objective),
+    draftDue: nul(f.draftDue),
     boost: f.boost,
     approverId: nul(f.approverId),
     assigneeId: nul(f.assigneeId),
@@ -614,8 +622,8 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
                       <ReadValue value={form.format} />
                     ) : (
                       <>
-                        <input className="input" list="formats" value={form.format || ''} onChange={set('format')} placeholder="Graphic, Carousel, Short Video…" />
-                        <datalist id="formats">{FORMATS.map((f) => <option key={f} value={f} />)}</datalist>
+                        <input className="input" list="formats" value={form.format || ''} onChange={set('format')} placeholder="Static Graphic, Carousel, Reel…" />
+                        <datalist id="formats">{[...new Set([...PLAN_FORMATS, ...FORMATS])].map((f) => <option key={f} value={f} />)}</datalist>
                       </>
                     )}
                   </Field>
@@ -636,6 +644,39 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
                     )}
                   </Field>
                   )}
+                  <Field label="Featured solution">
+                    {readOnly ? (
+                      <ReadValue value={form.featuredSolution} />
+                    ) : (
+                      <>
+                        <input className="input font-medium" list="drawer-solutions" value={form.featuredSolution || ''} onChange={set('featuredSolution')} placeholder="e.g. FBS PAY" style={form.featuredSolution ? { background: solutionColor(form.featuredSolution).bg, color: solutionColor(form.featuredSolution).fg } : undefined} />
+                        <datalist id="drawer-solutions">{solutionOptions(client, post?.featuredSolution).map((o) => <option key={o} value={o} />)}</datalist>
+                      </>
+                    )}
+                  </Field>
+                  <Field label="Campaign objective">
+                    {readOnly ? (
+                      <ReadValue value={form.objective} />
+                    ) : (
+                      <select className="input" value={form.objective || ''} onChange={set('objective')}>
+                        <option value="">—</option>
+                        {OBJECTIVES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        {form.objective && !OBJECTIVES.some((o) => o.value === form.objective) && <option value={form.objective}>{form.objective}</option>}
+                      </select>
+                    )}
+                  </Field>
+                  <Field label="Content ID">
+                    {readOnly ? <ReadValue value={form.contentCode} /> : <input className="input" value={form.contentCode || ''} onChange={set('contentCode')} placeholder="C-001" />}
+                  </Field>
+                  <Field label="Draft due">
+                    {readOnly ? <ReadValue value={form.draftDue ? formatDate(form.draftDue, { withYear: true }) : ''} /> : <input type="date" className="input" value={form.draftDue || ''} onChange={set('draftDue')} />}
+                  </Field>
+                  <Field label="Occasion / season" className="sm:col-span-2">
+                    {readOnly ? <ReadValue value={form.occasion} /> : <input className="input" value={form.occasion || ''} onChange={set('occasion')} placeholder="e.g. Labor Day (May 1)" />}
+                  </Field>
+                  <Field label="CTA (call to action)" className="sm:col-span-2">
+                    {readOnly ? <ReadValue value={form.cta} /> : <input className="input" value={form.cta || ''} onChange={set('cta')} placeholder="e.g. Message us DEMO" />}
+                  </Field>
                   <Field label="Remarks / reviewer notes" className="sm:col-span-2 lg:col-span-4">
                     {readOnly ? <ReadValue value={form.remarks} pre /> : <textarea className="input" rows={3} value={form.remarks || ''} onChange={set('remarks')} />}
                   </Field>
@@ -646,13 +687,13 @@ export default function PostDrawer({ client, postId, draft, onClose, onCreated, 
                 // wide screens: the writing on the left, the materials and their previews on the right
                 <div className="grid gap-x-8 gap-y-3 lg:grid-cols-2">
                 <div className="space-y-3">
-                  <Field label="Content story board">
+                  <Field label="Caption direction / story board">
                     {readOnly ? <ReadValue value={form.storyboard} pre /> : <textarea className="input" rows={4} value={form.storyboard || ''} onChange={set('storyboard')} placeholder="Hook, flow of the graphic / video, key points…" />}
                   </Field>
                   <Field label="Graphics idea">
                     {readOnly ? <ReadValue value={form.graphicsIdea} pre /> : <textarea className="input" rows={2} value={form.graphicsIdea || ''} onChange={set('graphicsIdea')} />}
                   </Field>
-                  <Field label="Title draft / thumbnail">
+                  <Field label="Suggested hook / headline (title draft)">
                     {readOnly ? <ReadValue value={form.titleDraft} /> : <input className="input" value={form.titleDraft || ''} onChange={set('titleDraft')} />}
                   </Field>
                   <Field label="Caption">

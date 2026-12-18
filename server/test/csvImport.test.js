@@ -98,3 +98,24 @@ describe('parseContentCsv', () => {
     expect(parseContentCsv(csv).posts.map((p) => p.importSource)).toEqual(r.posts.map((p) => p.importSource));
   });
 });
+
+describe('2027 "Content Database" layout', () => {
+  const head = 'Content ID,Publish Date,Day,Month,Week #,Occasion / Season,Monthly Theme,Featured Solution,Content Pillar,Content Topic,Suggested Hook / Headline,Content Format,Caption Direction,CTA,Campaign Objective,Status,Assigned To,Draft Due,Channels,Post Link,Notes';
+  const row = 'C-003,2027-01-06,Wednesday,January,2,Permit renewal season,"Fresh Start, Firm Foundation",FBS Business Compliance,Educational,Business permit renewal checklist,January 20 is closer than you think.,Carousel,Common documents LGUs ask for,Message us PERMIT,Lead Generation,Planned,Carlo,2027-01-01,"Facebook, Instagram",https://facebook.com/p/1,Confirm with LGU';
+  it('puts every column in its own field', () => {
+    const r = parseContentCsv(`2027 Master Content Database\n\n${head}\n${row}`);
+    const byHeading = Object.fromEntries(r.columns.map((c) => [c.heading, c.field]));
+    expect(byHeading).toMatchObject({
+      'Content ID': 'contentCode', Day: null, Month: null, 'Week #': null, 'Monthly Theme': null,
+      'Featured Solution': 'featuredSolution', 'Content Pillar': 'pillar', 'Content Topic': 'title', 'Post Link': 'liveLinks',
+      CTA: 'cta', 'Campaign Objective': 'objective', 'Caption Direction': 'storyboard', 'Assigned To': 'assignee', 'Draft Due': 'draftDue',
+    });
+    const [p] = r.posts;
+    expect(p).toMatchObject({
+      contentCode: 'C-003', title: 'Business permit renewal checklist', featuredSolution: 'FBS Business Compliance', pillarName: 'Educational',
+      titleDraft: 'January 20 is closer than you think.', cta: 'Message us PERMIT', objective: 'Lead Generation', assigneeName: 'Carlo',
+      draftDue: '2027-01-01', liveLinks: ['https://facebook.com/p/1'], remarks: 'Confirm with LGU', occasion: 'Permit renewal season',
+      placements: ['FB_POST', 'IG_POST'],
+    });
+  });
+});

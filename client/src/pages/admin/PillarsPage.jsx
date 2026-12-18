@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { useAdminMutation, useClients, usePillars, useThemes } from '../../api/hooks';
+import { solutionOptions } from '../../lib/solutions';
 import { api } from '../../lib/api';
 import { WEEKDAYS } from '../../lib/constants';
 import { monthName } from '../../lib/dates';
@@ -64,6 +65,7 @@ function ThemeRow({ clientId, year, month, theme }) {
   const [title, setTitle] = useState(theme?.title || '');
   const [weeks, setWeeks] = useState(() => [1, 2, 3, 4, 5].map((w) => theme?.weeklyFocus?.find((x) => x.week === w)?.focus || ''));
   const [notes, setNotes] = useState(theme?.notes || '');
+  const [featured, setFeatured] = useState(theme?.featured || '');
   const [open, setOpen] = useState(false);
   const save = useAdminMutation((body) => api.put('/themes', body), ['themes'], 'Theme saved');
   const del = useAdminMutation(() => api.delete(`/themes/${theme.id}`), ['themes'], 'Theme removed');
@@ -72,12 +74,13 @@ function ThemeRow({ clientId, year, month, theme }) {
       <div className="flex items-center gap-3">
         <span className="w-24 shrink-0 text-sm font-medium text-slate-600">{monthName(month)}</span>
         <input className="input" placeholder="Monthly theme, e.g. Business Preparedness & Efficiency" value={title} onChange={(e) => setTitle(e.target.value)} onFocus={() => setOpen(true)} />
+        <input className="input w-56 shrink-0" list="theme-solutions" placeholder="Featured, e.g. FBS PAY" title="The solution / service featured this month (shown on the Calendar)" value={featured} onChange={(e) => setFeatured(e.target.value)} />
         <button
           className="btn-primary px-2.5"
           disabled={!title.trim() || save.isPending}
           onClick={() =>
             save.mutate({
-              clientId, year, month, title, notes: notes || null,
+              clientId, year, month, title, notes: notes || null, featured: featured.trim() || null,
               weeklyFocus: weeks.map((focus, i) => ({ week: i + 1, focus })).filter((w) => w.focus.trim()),
             })
           }
@@ -289,6 +292,7 @@ export default function PillarsPage() {
           </select>
         </div>
         <div className="px-4 py-2">
+          <datalist id="theme-solutions">{solutionOptions(clients.find((c) => c.id === cid), themes.map((t) => t.featured)).map((o) => <option key={o} value={o} />)}</datalist>
           {themesLoading && !themes.length ? (
             <div className="flex justify-center p-6"><Spinner /></div>
           ) : (

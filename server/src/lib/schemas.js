@@ -31,6 +31,12 @@ export const postFields = z.object({
   // links to the published post on each platform, used to fetch its engagement
   liveLinks: z.array(z.string().trim().max(2000).regex(/^https?:\/\/\S+$/i, 'Each live post link must start with https://')).max(20).optional(),
   remarks: text(),
+  contentCode: text(40),
+  occasion: text(500),
+  featuredSolution: text(200),
+  cta: text(1000),
+  objective: text(100),
+  draftDue: dateStr.nullable().optional(),
   boost: z.enum(['ORGANIC', 'PAID', 'BOOSTED']).optional(),
   approverId: id.nullable().optional(),
   assigneeId: id.nullable().optional(),
@@ -111,6 +117,7 @@ export const themeUpsert = z.object({
   title: z.string().trim().min(1).max(300),
   weeklyFocus: z.array(z.object({ week: z.number().int().min(1).max(6), focus: z.string().max(1000) })).max(6).nullable().optional(),
   notes: z.string().max(5000).nullable().optional(),
+  featured: z.string().trim().max(200).nullable().optional(),
 });
 
 export const userCreate = z.object({

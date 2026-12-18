@@ -136,8 +136,9 @@ export default function PostsRecap({ client, onOpen }) {
 }
 
 // The posts behind one recap box, as a list; clicking a post opens it.
-function RecapList({ client, range, phase, onClose, onOpen }) {
-  const statuses = phase ? STATUSES.filter((s) => s.phase === phase.id).map((s) => s.value).join(',') : undefined;
+// phase: one of PHASES, or { label, color, statuses: ["FOR_APPROVAL", …] } for any group of statuses
+export function RecapList({ client, range, phase, onClose, onOpen }) {
+  const statuses = phase?.statuses ? phase.statuses.join(',') : phase ? STATUSES.filter((s) => s.phase === phase.id).map((s) => s.value).join(',') : undefined;
   const { data: posts, isLoading } = usePosts({ clientId: client.id, from: range.from, to: range.to, status: statuses });
   const rows = (posts || []).map((p) => ({ ...p, client: p.client || client }));
   return (

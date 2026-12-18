@@ -13,6 +13,7 @@ import { usePins } from '../lib/pins';
 import PostDrawer from '../components/PostDrawer';
 import GenerateContentModal from '../components/GenerateContentModal';
 import PostsRecap from '../components/PostsRecap';
+import MonthSummary from '../components/MonthSummary';
 import CalendarView from './views/CalendarView';
 import SheetView from './views/SheetView';
 import DailyView from './views/DailyView';
@@ -309,7 +310,10 @@ export default function ClientDashboard() {
           </section>
         )}
 
-        {theme && (
+        {/* Calendar: the month at a glance (theme, featured solution, post counts) in place of the recap */}
+        {view === 'calendar' && <MonthSummary client={client} month={month} theme={theme} onOpen={openPost} />}
+
+        {theme && view !== 'calendar' && (
           <div className="card flex flex-wrap items-start gap-x-6 gap-y-1 border-l-4 px-4 py-3" style={{ borderLeftColor: client.brandColor }}>
             <div>
               <div className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">Monthly theme</div>
@@ -326,7 +330,7 @@ export default function ClientDashboard() {
           </div>
         )}
 
-        {view !== 'ideas' && <PostsRecap client={client} onOpen={openPost} />}
+        {view !== 'ideas' && view !== 'calendar' && <PostsRecap client={client} onOpen={openPost} />}
 
         {/* filters */}
         <div className="flex flex-wrap items-center gap-2">
@@ -380,7 +384,7 @@ export default function ClientDashboard() {
         )}
 
         {view === 'calendar' && <CalendarView {...shared} mode={calMode} />}
-        {view === 'sheet' && <SheetView {...shared} people={people} />}
+        {view === 'sheet' && <SheetView {...shared} people={people} theme={theme} />}
         {view === 'daily' && <DailyView {...shared} />}
         {view === 'board' && <BoardView {...shared} />}
         {view === 'ideas' && <IdeasView {...shared} loading={ideasQ.isFetching} />}

@@ -74,6 +74,7 @@ const importRow = postFields
   .extend({
     importSource: z.string().min(1).max(300),
     pillarName: z.string().max(120).nullable().optional(),
+    assigneeName: z.string().max(200).nullable().optional(),
     source: z.string().optional(),
     alreadyImported: z.boolean().optional(),
   });

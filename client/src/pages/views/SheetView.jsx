@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Check, ChevronDown, Download, ExternalLink, Loader2, Maximize2, Plus, RotateCcw, Table2, Trash2, X } from 'lucide-react';
 import { useBulkArchive, useBulkDelete, useBulkUpdate, useCreatePost, usePosts } from '../../api/hooks';
-import { FEEDBACK, PLACEMENT, PLACEMENTS, STATUS, STATUSES } from '../../lib/constants';
-import { formatDate, monthBounds, todayISO } from '../../lib/dates';
+import { FEEDBACK, OBJECTIVES, PLACEMENT, PLACEMENTS, PLAN_FORMATS, PLAN_LAYOUT_YEAR, STATUS, STATUSES } from '../../lib/constants';
+import { formatDate, monthBounds, monthName, todayISO, weekNumber, workdaysBefore } from '../../lib/dates';
+import { solutionColor, solutionOptions } from '../../lib/solutions';
 import { downloadCSV, toCSV } from '../../lib/csv';
 import { EmptyState, PillarDot, PillarTag, PlatformList, StatusBadge } from '../../components/ui';
 import { InAppLink } from '../../components/DriveViewer';
@@ -177,6 +178,209 @@ function SelectCell({ value, options, onSave, allowEmpty, emptyLabel = '—' }) 
   );
 }
 
+// One line of text with suggestions to pick from (still free to type anything else)
+function ComboCell({ value, options, listId, onSave, placeholder = '—', color, bold = false }) {
+  const [v, setV] = useState(value ?? '');
+  const cancelled = useRef(false);
+  useEffect(() => setV(value ?? ''), [value]);
+  return (
+    <>
+      <input
+        list={listId}
+        className="block w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-[13px] leading-5 text-slate-700 outline-none hover:border-slate-300 focus:border-brand-500 focus:bg-white"
+        style={{ color: color || undefined, fontWeight: bold ? 600 : undefined }}
+        value={v}
+        placeholder={placeholder}
+        title={v || undefined}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={() => {
+          if (cancelled.current) {
+            cancelled.current = false;
+            return setV(value ?? '');
+          }
+          const t = v.trim();
+          if ((value ?? '') !== t) onSave(t || null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+          if (e.key === 'Escape') {
+            cancelled.current = true;
+            e.currentTarget.blur();
+          }
+        }}
+      />
+      {options && <datalist id={listId}>{options.map((o) => <option key={o} value={o} />)}</datalist>}
+    </>
+  );
+}
+
+function DateCell({ value, onSave, required = false }) {
+  return (
+    <input
+      type="date"
+      className="w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-slate-700 outline-none hover:border-slate-200 focus:border-brand-500"
+      value={value || ''}
+      onChange={(e) => (e.target.value || !required) && onSave(e.target.value || null)}
+    />
+  );
+}
+
+const isLink = (l) => /^https?:\/\//i.test(l);
+
+// ---------- the 2027 layout: the same columns, in the same order, as the "Content Database" sheet ----------
+export const PLAN_COLUMNS = [
+  { id: 'contentCode', label: 'Content ID', w: 92, sort: 'contentCode' },
+  { id: 'date', label: 'Publish Date', w: 136, sort: 'date' },
+  { id: 'day', label: 'Day', w: 96 },
+  { id: 'monthName', label: 'Month', w: 92 },
+  { id: 'week', label: 'Week #', w: 72 },
+  { id: 'occasion', label: 'Occasion / Season', w: 180 },
+  { id: 'theme', label: 'Monthly Theme', w: 160 },
+  { id: 'solution', label: 'Featured Solution', w: 176, sort: 'featuredSolution' },
+  { id: 'pillar', label: 'Content Pillar', w: 150, sort: 'pillar' },
+  { id: 'title', label: 'Content Topic', w: 230, sort: 'title' },
+  { id: 'hook', label: 'Suggested Hook / Headline', w: 210 },
+  { id: 'format', label: 'Content Format', w: 136, sort: 'format' },
+  { id: 'direction', label: 'Caption Direction', w: 280 },
+  { id: 'cta', label: 'CTA', w: 190 },
+  { id: 'objective', label: 'Campaign Objective', w: 140, sort: 'objective' },
+  { id: 'status', label: 'Status', w: 132, sort: 'status' },
+  { id: 'assignee', label: 'Assigned To', w: 132, sort: 'assignee' },
+  { id: 'draftDue', label: 'Draft Due', w: 136, sort: 'draftDue' },
+  { id: 'platforms', label: 'Channels', w: 136 },
+  { id: 'liveLinks', label: 'Post Link', w: 170 },
+  { id: 'remarks', label: 'Notes', w: 180 },
+];
+// shown with "Approver & caption": what the approval workflow and the final post still need
+export const PLAN_EXTRA = [
+  { id: 'approver', label: 'Approver', w: 128, sort: 'approver' },
+  { id: 'caption', label: 'Caption', w: 260 },
+  { id: 'hashtags', label: 'Hashtags', w: 170 },
+  { id: 'pubmat', label: 'Pubmat', w: 96 },
+];
+
+function PlanCells({ p, ro, edit, setStatus, pillarOpts, peopleOpts, assigneeOpts, pillarById, theme, linesFor, solutions, showExtra }) {
+  const td = 'px-1 py-1.5';
+  const quiet = 'px-2 py-1 text-[13px] leading-5 text-slate-600';
+  const sol = solutionColor(p.featuredSolution);
+  const links = (p.liveLinks || []).filter(isLink);
+  return (
+    <>
+      <td className={td}>{ro ? <ReadText strong>{p.contentCode}</ReadText> : <TextCell value={p.contentCode} strong placeholder="C-…" onSave={(v) => edit(p, { contentCode: v })} />}</td>
+      <td className={td}>{ro ? <ReadText>{formatDate(p.date, { withDay: false, withYear: true })}</ReadText> : <DateCell required value={p.date} onSave={(v) => edit(p, { date: v })} />}</td>
+      <td className={td}><div className={quiet}>{p.date ? DAY_LONG[new Date(`${p.date}T00:00:00Z`).getUTCDay()] : '—'}</div></td>
+      <td className={td}><div className={quiet}>{p.date ? monthName(Number(p.date.slice(5, 7))) : '—'}</div></td>
+      <td className={td}><div className={`${quiet} text-center tabular-nums`}>{p.date ? weekNumber(p.date) : '—'}</div></td>
+      <td className={td}>{ro ? <ReadText>{p.occasion}</ReadText> : <TextCell value={p.occasion} placeholder="—" onSave={(v) => edit(p, { occasion: v })} />}</td>
+      <td className={td}><div className={`${quiet} italic`} title="From the month's theme (Pillars & themes)">{theme?.title || '—'}</div></td>
+      <td className={td} style={sol ? { background: sol.bg } : undefined}>
+        {ro ? (
+          <div className="px-2 py-1 text-[13px] leading-5 font-semibold" style={{ color: sol?.fg }}>{p.featuredSolution || <span className="font-normal text-slate-400">—</span>}</div>
+        ) : (
+          <ComboCell value={p.featuredSolution} listId="plan-solutions" color={sol?.fg} bold onSave={(v) => edit(p, { featuredSolution: v })} />
+        )}
+      </td>
+      <td className={td}>
+        {ro ? (
+          <div className="flex items-start gap-1.5 px-2 py-1 text-[13px] leading-5 text-slate-700">
+            <span className="mt-0.5 inline-flex"><PillarDot pillar={pillarById[p.pillarId]} fallback="#e2e8f0" /></span>
+            <span className="min-w-0 break-words">{softBreaks(pillarById[p.pillarId]?.name) || 'Uncategorized'}</span>
+          </div>
+        ) : (
+          <div className="flex items-start gap-1 pl-1">
+            <span className="mt-2 inline-flex"><PillarDot pillar={pillarById[p.pillarId]} fallback="#e2e8f0" /></span>
+            <div className="min-w-0 flex-1">
+              <SelectCell value={p.pillarId} options={pillarOpts} allowEmpty emptyLabel="Uncategorized" onSave={(v) => edit(p, { pillarId: v })} />
+            </div>
+          </div>
+        )}
+      </td>
+      <td className={td}>
+        {ro ? <ReadText strong>{p.title}</ReadText> : <TextCell value={p.title} strong onSave={(v) => v && edit(p, { title: v })} />}
+        {p.kind === 'AD' && <span className="ml-2 inline-block rounded bg-fuchsia-100 px-1.5 text-[11px] font-medium text-fuchsia-700">Ad</span>}
+      </td>
+      <td className={td}>{ro ? <ReadText>{p.titleDraft}</ReadText> : <TextCell value={p.titleDraft} placeholder="—" onSave={(v) => edit(p, { titleDraft: v })} />}</td>
+      <td className={td}>{ro ? <ReadText>{p.format}</ReadText> : <ComboCell value={p.format} listId="plan-formats" onSave={(v) => edit(p, { format: v })} />}</td>
+      <td className={td}>
+        {ro ? <ReadText previewRows={linesFor(p)}>{p.storyboard}</ReadText> : <TextCell value={p.storyboard} placeholder="What the caption should say…" maxRows={16} previewRows={linesFor(p)} onSave={(v) => edit(p, { storyboard: v })} />}
+      </td>
+      <td className={td}>{ro ? <ReadText>{p.cta}</ReadText> : <TextCell value={p.cta} placeholder="—" onSave={(v) => edit(p, { cta: v })} />}</td>
+      <td className={td}>{ro ? <ReadText>{p.objective}</ReadText> : <SelectCell value={p.objective} options={OBJECTIVES} allowEmpty onSave={(v) => edit(p, { objective: v })} />}</td>
+      <td className={td}>
+        {ro ? <div className="px-2 py-1"><StatusBadge status={p.status} /></div> : (
+          <div className={`rounded-md ring-1 ring-inset ${STATUS[p.status]?.cls}`}>
+            <SelectCell value={p.status} options={STATUSES} onSave={(v) => v && setStatus(p, v)} />
+          </div>
+        )}
+      </td>
+      <td className={td}>{ro ? <ReadText>{p.assignee?.name}</ReadText> : <SelectCell value={p.assigneeId} options={assigneeOpts} allowEmpty onSave={(v) => edit(p, { assigneeId: v })} />}</td>
+      <td className={td}>
+        {ro ? <ReadText>{formatDate(p.draftDue, { withYear: true })}</ReadText> : <DateCell value={p.draftDue} onSave={(v) => edit(p, { draftDue: v })} />}
+        {!p.draftDue && p.date && !ro && (
+          <button
+            type="button"
+            className="block cursor-pointer px-2 text-left text-[11px] text-slate-400 hover:text-brand-600"
+            title="Use 3 working days before the publish date"
+            onClick={() => edit(p, { draftDue: workdaysBefore(p.date, 3) })}
+          >
+            Usual: {formatDate(workdaysBefore(p.date, 3))}
+          </button>
+        )}
+      </td>
+      <td className={td}>{ro ? <div className="px-2 py-1"><PlatformList placements={p.placements} /></div> : <PlacementCell value={p.placements} onSave={(v) => edit(p, { placements: v })} />}</td>
+      <td className={td}>
+        {!ro && (
+          <TextCell
+            value={(p.liveLinks || []).join('\n')}
+            placeholder="https://… (once live)"
+            maxRows={4}
+            onSave={(v) => edit(p, { liveLinks: String(v || '').split(/\s+/).filter(isLink) })}
+          />
+        )}
+        {links.length > 0 && (
+          <div className="px-2 py-0.5">
+            {links.map((l, i) => (
+              <a key={l} href={l} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[12px] text-brand-600 hover:underline">
+                <ExternalLink className="h-3 w-3" /> Open post{links.length > 1 ? ` ${i + 1}` : ''}
+              </a>
+            ))}
+          </div>
+        )}
+        {ro && !links.length && <span className="px-2 text-slate-400">—</span>}
+      </td>
+      <td className={td}>{ro ? <ReadText muted previewRows={linesFor(p)}>{p.remarks}</ReadText> : <TextCell value={p.remarks} placeholder="—" previewRows={linesFor(p)} onSave={(v) => edit(p, { remarks: v })} />}</td>
+      {showExtra && (
+        <>
+          <td className={td}>
+            {ro ? <ReadText>{p.approver?.name || p.approverName}</ReadText> : (
+              <SelectCell value={p.approverId} options={peopleOpts} allowEmpty emptyLabel={p.approverName ? `${p.approverName} (sheet)` : '—'} onSave={(v) => edit(p, { approverId: v })} />
+            )}
+          </td>
+          <td className={td}>{ro ? <ReadText previewRows={linesFor(p)}>{p.caption}</ReadText> : <TextCell value={p.caption} placeholder="Caption…" maxRows={16} previewRows={linesFor(p)} onSave={(v) => edit(p, { caption: v })} />}</td>
+          <td className={td}>{ro ? <ReadText muted previewRows={linesFor(p)}>{p.hashtags}</ReadText> : <TextCell value={p.hashtags} placeholder="#…" previewRows={linesFor(p)} onSave={(v) => edit(p, { hashtags: v })} />}</td>
+          <td className="px-2 py-2 text-[13px]"><PubmatLinks p={p} /></td>
+        </>
+      )}
+    </>
+  );
+}
+
+function PubmatLinks({ p }) {
+  return (
+    <>
+      {p.pubmatLinks?.filter((l) => /^https?:/.test(l)).map((l, i) => (
+        <InAppLink key={l} href={l} title={`${p.title} · Pubmat${p.pubmatLinks.length > 1 ? ` ${i + 1}` : ''}`} className="flex items-center gap-1 text-brand-600 hover:underline">
+          <ExternalLink className="h-3.5 w-3.5" /> Pubmat{p.pubmatLinks.length > 1 ? ` ${i + 1}` : ''}
+        </InAppLink>
+      ))}
+      {!p.pubmatLinks?.some((l) => /^https?:/.test(l)) && <span className="break-words text-slate-500">{p.pubmatLinks?.[0] || '—'}</span>}
+    </>
+  );
+}
+
 function PlacementCell({ value = [], onSave }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -253,7 +457,7 @@ const MIN_ROW = 40;
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-export default function SheetView({ client, posts, month, isAdmin, onOpen, people }) {
+export default function SheetView({ client, posts, month, isAdmin, onOpen, people, theme }) {
   const { queue, state } = useSaveQueue();
   const create = useCreatePost();
   const [sort, setSort] = useState({ key: 'date', dir: 1 });
@@ -267,6 +471,9 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
   const [colW, setColW] = useStored('cc.sheet.colWidths', {});
   const [rowH, setRowH] = useStored('cc.sheet.rowHeights', {});
   const bounds = monthBounds(month);
+  // from 2027 on, the plan follows the Marketing Master Calendar's "Content Database" columns
+  const plan = bounds.year >= PLAN_LAYOUT_YEAR;
+  const [showExtra, setShowExtra] = useState(false);
   const archivedQ = usePosts({ clientId: client.id, from: bounds.from, to: bounds.to, archived: 'true' }, { enabled: isAdmin && showArchived });
   const source = showArchived ? archivedQ.data || [] : posts;
   useEffect(() => setLocal({}), [source]);
@@ -287,6 +494,8 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
 
   const pillarOpts = (client.pillars || []).map((p) => ({ value: p.id, label: p.name }));
   const peopleOpts = people.map((u) => ({ value: u.id, label: u.name }));
+  const assigneeOpts = people.filter((u) => u.role === 'ADMIN').map((u) => ({ value: u.id, label: u.name }));
+  const solutions = solutionOptions(client, theme?.featured, source.map((p) => p.featuredSolution));
   const pillarById = Object.fromEntries((client.pillars || []).map((p) => [p.id, p]));
 
   const rows = useMemo(() => {
@@ -296,6 +505,7 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
         case 'pillar': return pillarById[p.pillarId]?.name || '';
         case 'status': return STATUSES.findIndex((s) => s.value === p.status);
         case 'approver': return p.approver?.name || p.approverName || '';
+        case 'assignee': return p.assignee?.name || '';
         default: return p[sort.key] ?? '';
       }
     };
@@ -320,7 +530,10 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
     else edit(post, { status });
   };
 
-  const headCls = 'sticky top-0 z-10 border-b border-slate-200 bg-brand-50 px-2 py-2.5 text-left align-bottom text-xs font-semibold text-slate-600';
+  // the 2027 plan: dark navy headings with white text, like the Content Database sheet
+  const headCls = plan
+    ? 'sticky top-0 z-10 border-b border-[#163050] bg-[#1f3a5f] px-2 py-2.5 text-left align-bottom text-xs font-semibold text-white'
+    : 'sticky top-0 z-10 border-b border-slate-200 bg-brand-50 px-2 py-2.5 text-left align-bottom text-xs font-semibold text-slate-600';
   // grip on the right edge of a column header: drag to resize, double-click to reset
   const ColGrip = ({ col }) =>
     col ? (
@@ -340,7 +553,7 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
     ) : null;
   const SortHead = ({ k, col = k, children, className = '' }) => (
     <th className={`${headCls} ${className}`}>
-      <button className="inline-flex cursor-pointer items-center gap-1 hover:text-slate-900" onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? -s.dir : 1 }))}>
+      <button className={`inline-flex cursor-pointer items-center gap-1 text-left ${plan ? 'hover:text-sky-200' : 'hover:text-slate-900'}`} onClick={() => setSort((s) => ({ key: k, dir: s.key === k ? -s.dir : 1 }))}>
         {children}
         {sort.key === k && (sort.dir === 1 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
       </button>
@@ -355,6 +568,34 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
   );
 
   function exportCSV() {
+    // the 2027 plan exports the Content Database's own headings, so the file opens (and imports back) the same way
+    const planCols = [
+      { label: 'Content ID', value: (p) => p.contentCode },
+      { label: 'Publish Date', value: (p) => p.date },
+      { label: 'Day', value: (p) => (p.date ? DAY_LONG[new Date(`${p.date}T00:00:00Z`).getUTCDay()] : '') },
+      { label: 'Month', value: (p) => (p.date ? monthName(Number(p.date.slice(5, 7))) : '') },
+      { label: 'Week #', value: (p) => (p.date ? weekNumber(p.date) : '') },
+      { label: 'Occasion / Season', value: (p) => p.occasion },
+      { label: 'Monthly Theme', value: () => theme?.title },
+      { label: 'Featured Solution', value: (p) => p.featuredSolution },
+      { label: 'Content Pillar', value: (p) => pillarById[p.pillarId]?.name },
+      { label: 'Content Topic', value: (p) => p.title },
+      { label: 'Suggested Hook / Headline', value: (p) => p.titleDraft },
+      { label: 'Content Format', value: (p) => p.format },
+      { label: 'Caption Direction', value: (p) => p.storyboard },
+      { label: 'CTA', value: (p) => p.cta },
+      { label: 'Campaign Objective', value: (p) => p.objective },
+      { label: 'Status', value: (p) => STATUS[p.status]?.label },
+      { label: 'Assigned To', value: (p) => p.assignee?.name },
+      { label: 'Draft Due', value: (p) => p.draftDue },
+      { label: 'Channels', value: (p) => p.placements.map((x) => PLACEMENT[x]?.label) },
+      { label: 'Post Link', value: (p) => p.liveLinks },
+      { label: 'Notes', value: (p) => p.remarks },
+      { label: 'Approver', value: (p) => p.approver?.name || p.approverName },
+      { label: 'Caption', value: (p) => p.caption },
+      { label: 'Hashtags', value: (p) => p.hashtags },
+      { label: 'Pubmat links', value: (p) => p.pubmatLinks },
+    ];
     const cols = [
       { label: 'Date', value: (p) => p.date },
       { label: 'Day', value: (p) => (p.date ? DAY_NAMES[new Date(`${p.date}T00:00:00Z`).getUTCDay()] : '') },
@@ -379,7 +620,8 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
       { label: 'Link clicks', value: (p) => p.linkClicks },
       { label: 'Feedback', value: (p) => FEEDBACK.find((f) => f.value === p.feedback)?.label },
     ];
-    downloadCSV(`${client.slug}-${month}.csv`, toCSV(rows, cols));
+    const metricCols = cols.slice(-7); // reacts … feedback
+    downloadCSV(`${client.slug}-${month}.csv`, toCSV(rows, plan ? [...planCols, ...metricCols] : cols));
   }
 
   const ro = !isAdmin || showArchived; // archived rows are read-only until restored
@@ -412,6 +654,7 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
   const cols = [
     ...(isAdmin ? [{ id: 'select', w: 40 }] : []),
     { id: 'open', w: 40 },
+    ...(plan ? [...PLAN_COLUMNS, ...(showExtra ? PLAN_EXTRA : [])] : [
     { id: 'date', w: 132 },
     { id: 'pillar', w: 160 },
     { id: 'title', w: 200 },
@@ -422,6 +665,7 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
     ...(showContent ? [{ id: 'caption', w: 260 }, { id: 'hashtags', w: 170 }] : []),
     { id: 'pubmat', w: 96 },
     { id: 'remarks', w: 170 },
+    ]),
     ...(showMetrics ? ['reacts', 'comments', 'shares', 'reach', 'engagement', 'linkClicks'].map((id) => ({ id, w: 92 })).concat({ id: 'feedback', w: 112 }) : []),
   ];
   const widthOf = (id) => colW[id] ?? cols.find((c) => c.id === id)?.w ?? 120;
@@ -433,6 +677,12 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
   return (
     <div className="card overflow-hidden">
       {statusDialog}
+      {plan && (
+        <>
+          <datalist id="plan-solutions">{solutions.map((o) => <option key={o} value={o} />)}</datalist>
+          <datalist id="plan-formats">{PLAN_FORMATS.map((o) => <option key={o} value={o} />)}</datalist>
+        </>
+      )}
       {n > 0 ? (
         // selection bar: icon-only actions for the chosen rows
         <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-500/30 bg-brand-50 px-3 py-1.5">
@@ -477,7 +727,11 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
           </button>
         )}
         <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
-          <input type="checkbox" checked={showContent} onChange={(e) => setShowContent(e.target.checked)} /> Caption columns
+          {plan ? (
+            <><input type="checkbox" checked={showExtra} onChange={(e) => setShowExtra(e.target.checked)} /> Approver & caption columns</>
+          ) : (
+            <><input type="checkbox" checked={showContent} onChange={(e) => setShowContent(e.target.checked)} /> Caption columns</>
+          )}
         </label>
         <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
           <input type="checkbox" checked={showMetrics} onChange={(e) => setShowMetrics(e.target.checked)} /> Results columns
@@ -540,6 +794,12 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
                   </th>
                 )}
                 <Head />
+                {plan ? (
+                  [...PLAN_COLUMNS, ...(showExtra ? PLAN_EXTRA : [])].map((c) =>
+                    c.sort ? <SortHead key={c.id} k={c.sort} col={c.id}>{c.label}</SortHead> : <Head key={c.id} col={c.id}>{c.label}</Head>,
+                  )
+                ) : (
+                <>
                 <SortHead k="date">Date</SortHead>
                 <SortHead k="pillar">Pillar / service</SortHead>
                 <SortHead k="title">Topic</SortHead>
@@ -551,6 +811,8 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
                 {showContent && <Head col="hashtags">Hashtags</Head>}
                 <Head col="pubmat">Pubmat</Head>
                 <Head col="remarks">Remarks</Head>
+                </>
+                )}
                 {showMetrics && ['Reacts', 'Comments', 'Shares', 'Reach', 'Engagement', 'Link clicks'].map((h, i) => <Head key={h} col={['reacts', 'comments', 'shares', 'reach', 'engagement', 'linkClicks'][i]}>{h}</Head>)}
                 {showMetrics && <Head col="feedback">Feedback</Head>}
               </tr>
@@ -589,6 +851,10 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
                       onDoubleClick={() => setRowH(({ [p.id]: _drop, ...rest }) => rest)}
                     />
                   </td>
+                  {plan ? (
+                    <PlanCells p={p} ro={ro} edit={edit} setStatus={setStatus} pillarOpts={pillarOpts} peopleOpts={peopleOpts} assigneeOpts={assigneeOpts} pillarById={pillarById} theme={theme} linesFor={linesFor} solutions={solutions} showExtra={showExtra} />
+                  ) : (
+                  <>
                   <td className="px-1 py-1.5">
                     {ro ? (
                       <ReadText>{formatDate(p.date, { withYear: true })}</ReadText>
@@ -658,6 +924,8 @@ export default function SheetView({ client, posts, month, isAdmin, onOpen, peopl
                     {!p.pubmatLinks?.some((l) => /^https?:/.test(l)) && <span className="break-words text-slate-500">{p.pubmatLinks?.[0] || '—'}</span>}
                   </td>
                   <td className="px-1 py-1.5">{ro ? <ReadText muted previewRows={linesFor(p)}>{p.remarks}</ReadText> : <TextCell value={p.remarks} placeholder="—" previewRows={linesFor(p)} onSave={(v) => edit(p, { remarks: v })} />}</td>
+                  </>
+                  )}
                   {showMetrics &&
                     ['reacts', 'comments', 'shares', 'reach', 'engagement', 'linkClicks'].map((k) => (
                       <td key={k} className="px-1 py-1.5">

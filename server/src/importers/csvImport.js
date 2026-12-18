@@ -25,14 +25,22 @@ export const CSV_COLUMNS = [
   { field: 'type', label: 'Type (organic / ad)', aliases: ['type', 'post type', 'kind', 'organic / ad', 'organic/paid', 'paid / organic', 'ad type', 'boost'] },
   { field: 'approver', label: 'Approver', aliases: ['approver', 'approved by', 'reviewer', 'approval by', 'for approval of', 'checked by'] },
   { field: 'format', label: 'Format', aliases: ['format', 'pubmat type', 'pubmats type', 'pubmats', 'content type', 'post format', 'media type', 'asset type', 'content format', 'medium'] },
-  { field: 'storyboard', label: 'Story board', join: '\n\n', aliases: ['story board', 'storyboard', 'content story board', 'description', 'concept', 'brief', 'details', 'content details', 'script', 'outline', 'content description', 'key message', 'key messages', 'objective'] },
+  { field: 'storyboard', label: 'Story board', join: '\n\n', aliases: ['story board', 'storyboard', 'content story board', 'description', 'concept', 'brief', 'details', 'content details', 'script', 'outline', 'content description', 'key message', 'key messages', 'caption direction', 'copy direction', 'caption brief'] },
   { field: 'graphicsIdea', label: 'Graphics idea', join: '\n\n', aliases: ['graphics idea', 'graphic idea', 'visual', 'visuals', 'design idea', 'graphics', 'visual idea', 'layout', 'design notes', 'design brief', 'creative direction'] },
-  { field: 'titleDraft', label: 'Title draft', aliases: ['title draft', 'thumbnail', 'title / thumbnail', 'headline', 'hook', 'text on image', 'on-screen text'] },
+  { field: 'titleDraft', label: 'Title draft', aliases: ['title draft', 'thumbnail', 'title / thumbnail', 'headline', 'hook', 'text on image', 'on-screen text', 'suggested hook / headline', 'hook / headline', 'suggested hook', 'suggested headline'] },
   { field: 'caption', label: 'Caption', join: '\n\n', aliases: ['caption', 'caption + hashtags', 'copy', 'post copy', 'captions', 'post caption', 'copywriting', 'copy text', 'body', 'text', 'final caption', 'fb caption', 'ig caption', 'message', 'content copy'] },
   { field: 'hashtags', label: 'Hashtags', join: ' ', aliases: ['hashtags', 'hashtag', 'tags', 'keywords'] },
   { field: 'pubmatLinks', label: 'Pubmat links', join: ' ', aliases: ['pubmat links', 'pubmat link', 'pubmats link', 'pubmat', 'link', 'links', 'file link', 'drive link', 'canva link', 'asset link', 'design link', 'artwork', 'creative link', 'output link', 'material link', 'materials', 'file', 'files', 'url'] },
   { field: 'referenceLink', label: 'Reference link', aliases: ['reference link', 'reference', 'inspiration', 'references', 'peg', 'sample'] },
   { field: 'remarks', label: 'Remarks', join: '\n', aliases: ['remarks', 'notes', 'note', 'comments / remarks', 'remark', 'additional notes', 'others', 'other notes', 'instructions', 'feedback notes'] },
+  { field: 'contentCode', label: 'Content ID', aliases: ['content id', 'content code', 'content no', 'post id', 'post code', 'post no', 'code', 'ref no', 'reference no'] },
+  { field: 'occasion', label: 'Occasion / season', join: '; ', aliases: ['occasion / season', 'occasion', 'season', 'holiday', 'holidays', 'event', 'special day', 'occasion / holiday', 'holiday / occasion'] },
+  { field: 'featuredSolution', label: 'Featured solution', aliases: ['featured solution', 'solution', 'featured product', 'product', 'featured service', 'product / service', 'service featured', 'offer', 'brand / product'] },
+  { field: 'cta', label: 'CTA', aliases: ['cta', 'call to action', 'call-to-action', 'ctas'] },
+  { field: 'objective', label: 'Campaign objective', aliases: ['campaign objective', 'objective', 'goal', 'campaign goal', 'marketing objective', 'post objective', 'purpose'] },
+  { field: 'assignee', label: 'Assigned to', aliases: ['assigned to', 'assignee', 'owner', 'in charge', 'person in charge', 'responsible', 'assigned'] },
+  { field: 'draftDue', label: 'Draft due', aliases: ['draft due', 'due date', 'deadline', 'draft deadline', 'due', 'draft date'] },
+  { field: 'liveLinks', label: 'Post link (published)', join: ' ', aliases: ['post link', 'live link', 'published link', 'post url', 'live post link', 'published post', 'live url'] },
   { field: 'reacts', label: 'Reacts', aliases: ['reacts', 'reactions', 'likes'] },
   { field: 'comments', label: 'Comments (number)', aliases: ['comments', 'no of comments', 'comment count'] },
   { field: 'shares', label: 'Shares', aliases: ['shares', 'share'] },
@@ -43,7 +51,8 @@ export const CSV_COLUMNS = [
 ];
 const COLUMN = Object.fromEntries(CSV_COLUMNS.map((c) => [c.field, c]));
 // headings that are never content (the weekday next to a date, a row number…)
-const IGNORED = new Set(['day', 'weekday', 'week', 'no', '#', 'number', 'id', 'month']);
+// (the Monthly Theme column comes from the month's theme, set in Pillars & themes)
+const IGNORED = new Set(['day', 'weekday', 'week', 'no', '#', 'number', 'id', 'month', 'monthlytheme', 'themeofthemonth', 'weeknumber']);
 
 // ---------- CSV text -> rows (RFC 4180: quotes, "" escapes, line breaks inside quotes) ----------
 export function parseCsvText(text) {
@@ -265,6 +274,11 @@ export function parseContentCsv(text, { mapping: given, headerRow: givenHeader }
     const { date, bad } = toDate(rawDate);
     if (bad) warn(`Date "${bad}" was not understood — the post was put in the Idea bank. Use YYYY-MM-DD, e.g. 2026-02-03.`);
 
+    const rawDue = get(r, 'draftDue');
+    const due = toDate(rawDue);
+    if (due.bad) warn(`Draft due "${due.bad}" was not understood — left empty.`);
+    const draftDue = due.date;
+
     const rawTime = get(r, 'time') || timeInDate(rawDate);
     let time = toTime(rawTime);
     if (time === undefined) { warn(`Time "${rawTime}" was not understood (use 09:00 or 9:00 AM).`); time = null; }
@@ -321,6 +335,14 @@ export function parseContentCsv(text, { mapping: given, headerRow: givenHeader }
       pubmatLinks: get(r, 'pubmatLinks').split(/[\s,]+/).filter((u) => /^https?:\/\//i.test(u)).slice(0, 30),
       referenceLink: get(r, 'referenceLink') || null,
       remarks: get(r, 'remarks') || null,
+      contentCode: get(r, 'contentCode').slice(0, 40) || null,
+      occasion: get(r, 'occasion').slice(0, 500) || null,
+      featuredSolution: get(r, 'featuredSolution').slice(0, 200) || null,
+      cta: get(r, 'cta').slice(0, 1000) || null,
+      objective: get(r, 'objective').slice(0, 100) || null,
+      assigneeName: get(r, 'assignee') || null,
+      draftDue,
+      liveLinks: get(r, 'liveLinks').split(/[\s,]+/).filter((u) => /^https?:\/\//i.test(u)).slice(0, 20),
       ...metrics,
       feedback,
     });

@@ -81,3 +81,27 @@ export function formatDateTime(isoString) {
   if (!isoString) return '';
   return new Date(isoString).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
+
+// Week of the year, weeks starting on Sunday and week 1 holding January 1 (Excel's WEEKNUM(date, 1))
+export function weekNumber(s) {
+  const { y } = parseISO(s);
+  const jan1 = `${y}-01-01`;
+  const dayOfYear = Math.round((Date.UTC(...dayParts(s)) - Date.UTC(...dayParts(jan1))) / 86400000);
+  return Math.floor((dayOfYear + weekday(jan1)) / 7) + 1;
+}
+const dayParts = (s) => {
+  const { y, m, d } = parseISO(s);
+  return [y, m - 1, d];
+};
+
+// n working days (Mon–Fri) before a date (Excel's WORKDAY(date, -n)): the usual draft deadline
+export function workdaysBefore(s, n = 3) {
+  let d = s;
+  let left = n;
+  while (left > 0) {
+    d = addDays(d, -1);
+    const w = weekday(d);
+    if (w !== 0 && w !== 6) left--;
+  }
+  return d;
+}

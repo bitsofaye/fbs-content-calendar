@@ -2,10 +2,11 @@ import { useMemo } from 'react';
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { MessageSquare, Plus } from 'lucide-react';
 import { useBulkUpdate } from '../../api/hooks';
-import { WEEKDAYS } from '../../lib/constants';
+import { STATUS, WEEKDAYS } from '../../lib/constants';
+import { solutionColor } from '../../lib/solutions';
 import { monthGrid, todayISO, weekday, weekOf } from '../../lib/dates';
 import { PH_HOLIDAYS } from '../../lib/holidays';
-import { PillarDot, PlacementChips, StatusDot } from '../../components/ui';
+import { PillarDot, PlacementChips } from '../../components/ui';
 
 function tint(hex, alpha = 0.18) {
   const h = (hex || '#94a3b8').replace('#', '');
@@ -15,16 +16,21 @@ function tint(hex, alpha = 0.18) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+// Each post in a day box shows: Featured solution · Content topic · Content format · Status
+// colored by the featured solution (the Master Calendar's colors); posts without one use their pillar's color
 function PostChip({ post, onOpen, draggable, compact }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: post.id, data: { post }, disabled: !draggable });
-  const color = post.pillar?.color || '#94a3b8';
+  const sol = solutionColor(post.featuredSolution);
+  const color = sol?.fg || post.pillar?.color || '#94a3b8';
+  const status = STATUS[post.status];
   const style = {
-    background: tint(color),
+    background: sol ? sol.bg : tint(color),
     borderLeftColor: color,
     transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
     zIndex: isDragging ? 50 : undefined,
     opacity: isDragging ? 0.85 : 1,
   };
+  const label = post.featuredSolution || post.pillar?.name;
   return (
     <div
       ref={setNodeRef}
@@ -35,29 +41,38 @@ function PostChip({ post, onOpen, draggable, compact }) {
         e.stopPropagation();
         onOpen(post);
       }}
-      title={`${post.title}${post.pillar ? ` · ${post.pillar.name}` : ''}`}
-      className={`group min-w-0 cursor-pointer overflow-hidden break-words rounded border-l-[3px] px-1.5 py-1 text-[11px] leading-tight text-slate-800 shadow-xs hover:ring-1 hover:ring-slate-300 ${draggable ? 'touch-none' : ''} ${isDragging ? 'shadow-lg' : ''}`}
+      title={[post.featuredSolution, post.title, post.format, status?.label].filter(Boolean).join(' · ')}
+      className={`group min-w-0 cursor-pointer overflow-hidden break-words rounded-md border-l-[3px] px-1.5 py-1 text-[11px] leading-tight text-slate-800 shadow-xs hover:ring-1 hover:ring-slate-300 ${draggable ? 'touch-none' : ''} ${isDragging ? 'shadow-lg' : ''}`}
     >
-      <div className="flex items-start gap-1">
-        <StatusDot status={post.status} className="mt-[3px]" />
-        <span className={`min-w-0 flex-1 ${compact ? 'line-clamp-2' : 'line-clamp-3'}`}>
-          {post.kind === 'AD' && <b className="text-fuchsia-700">AD · </b>}
-          {post.time && <span className="text-slate-500">{post.time} </span>}
-          {post.pillar?.icon && <span className="mr-0.5" aria-hidden>{post.pillar.icon}</span>}
-          {post.title}
-        </span>
-      </div>
-      {!compact && (
-        <div className="mt-0.5 flex flex-wrap items-center gap-1 pl-3">
-          <PlacementChips placements={post.placements} size="xs" />
-          {post._count?.commentList > 0 && (
-            <span className="ml-auto inline-flex items-center gap-0.5 text-[10px] text-slate-500">
-              <MessageSquare className="h-2.5 w-2.5" />
-              {post._count.commentList}
-            </span>
-          )}
+      {/* 1. featured solution */}
+      {label && (
+        <div className="truncate text-[10px] font-bold tracking-wide uppercase" style={{ color }}>
+          {!post.featuredSolution && post.pillar?.icon && <span className="mr-0.5" aria-hidden>{post.pillar.icon}</span>}
+          {label}
         </div>
       )}
+      {/* 2. content topic */}
+      <div className={`mt-0.5 font-semibold text-slate-900 ${compact ? 'line-clamp-2' : 'line-clamp-3'}`}>
+        {post.kind === 'AD' && <b className="text-fuchsia-700">AD · </b>}
+        {post.time && <span className="font-normal text-slate-500">{post.time} </span>}
+        {post.title}
+      </div>
+      {/* 3. format and 4. status */}
+      <div className="mt-1 flex flex-wrap items-center gap-1">
+        {post.format && <span className="max-w-full truncate rounded bg-white/70 px-1 py-px text-[10px] text-slate-700">{post.format}</span>}
+        {status && (
+          <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] font-medium ring-1 ring-inset ${status.cls}`}>
+            <span className="h-1.5 w-1.5 rounded-full" style={{ background: status.dot }} />
+            {status.label}
+          </span>
+        )}
+        {!compact && post._count?.commentList > 0 && (
+          <span className="ml-auto inline-flex items-center gap-0.5 text-[10px] text-slate-500">
+            <MessageSquare className="h-2.5 w-2.5" />
+            {post._count.commentList}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -172,15 +187,25 @@ function Agenda({ weeks, month, mode, byDate, onOpen, onCreate, canCreate, weekd
                 {list.map((p) => (
                   <li key={p.id}>
                     <button className="flex w-full cursor-pointer items-start gap-2 px-3 py-2.5 text-left hover:bg-slate-50" onClick={() => onOpen(p)}>
-                      <span className="mt-1 h-3 w-1 shrink-0 rounded-full" style={{ background: p.pillar?.color || '#cbd5e1' }} />
+                      <span className="mt-1 h-3 w-1 shrink-0 rounded-full" style={{ background: solutionColor(p.featuredSolution)?.fg || p.pillar?.color || '#cbd5e1' }} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium text-slate-800">
                           {p.kind === 'AD' && <b className="text-fuchsia-700">AD · </b>}
                           {p.title}
                         </span>
-                        <span className="mt-1 flex flex-wrap items-center gap-2">
-                          <StatusDot status={p.status} />
-                          <span className="text-xs text-slate-500">{p.pillar?.name || 'Uncategorized'}</span>
+                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                          {p.featuredSolution ? (
+                            <span className="rounded px-1.5 text-[11px] font-semibold" style={{ background: solutionColor(p.featuredSolution).bg, color: solutionColor(p.featuredSolution).fg }}>{p.featuredSolution}</span>
+                          ) : (
+                            <span className="text-xs text-slate-500">{p.pillar?.name || 'Uncategorized'}</span>
+                          )}
+                          {p.format && <span className="text-xs text-slate-600">{p.format}</span>}
+                          {STATUS[p.status] && (
+                            <span className={`inline-flex items-center gap-1 rounded-full px-1.5 text-[11px] font-medium ring-1 ring-inset ${STATUS[p.status].cls}`}>
+                              <span className="h-1.5 w-1.5 rounded-full" style={{ background: STATUS[p.status].dot }} />
+                              {STATUS[p.status].label}
+                            </span>
+                          )}
                           <PlacementChips placements={p.placements} size="xs" />
                         </span>
                       </span>
@@ -215,7 +240,9 @@ export default function CalendarView({ client, posts, ideas, month, day, isAdmin
     return m;
   }, [client.pillars]);
 
-  const legend = (client.pillars || []).filter((p) => p.active && posts.some((x) => x.pillarId === p.id));
+  const inView = mode === 'week' ? posts : posts.filter((x) => x.date?.startsWith(month));
+  const solutions = [...new Set(inView.map((x) => x.featuredSolution).filter(Boolean))].sort();
+  const legend = solutions.length ? [] : (client.pillars || []).filter((p) => p.active && posts.some((x) => x.pillarId === p.id));
 
   function onDragEnd({ active, over }) {
     if (!over) return;
@@ -230,9 +257,20 @@ export default function CalendarView({ client, posts, ideas, month, day, isAdmin
         <Agenda weeks={weeks} month={month} mode={mode} byDate={byDate} onOpen={onOpen} onCreate={onCreate} canCreate={canCreate} weekdayPillars={weekdayPillars} />
       </div>
       <div className="hidden sm:block">
-      {legend.length > 0 && (
+      {(solutions.length > 0 || legend.length > 0) && (
         <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
           <span className="font-semibold tracking-wide text-slate-500 uppercase">Key:</span>
+          {solutions.map((n) => (
+            <span key={n} className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-sm ring-1" style={{ background: solutionColor(n).bg, '--tw-ring-color': solutionColor(n).fg }} />
+              {n}
+            </span>
+          ))}
+          {solutions.length > 0 && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-sm bg-rose-50 ring-1 ring-rose-300" /> Holiday / occasion
+            </span>
+          )}
           {legend.map((p) => (
             <span key={p.id} className="inline-flex items-center gap-1.5">
               <PillarDot pillar={p} className="h-3 w-3 rounded-sm ring-1 ring-black/10" emojiClass="text-sm" />

@@ -2,7 +2,8 @@
 // timezone show the same calendar day.
 export function serializePost(p) {
   if (!p) return p;
-  return { ...p, date: p.date ? p.date.toISOString().slice(0, 10) : null };
+  const day = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d ?? null);
+  return { ...p, date: day(p.date), ...('draftDue' in p ? { draftDue: day(p.draftDue) } : {}) };
 }
 
 export const serializePosts = (list) => list.map(serializePost);

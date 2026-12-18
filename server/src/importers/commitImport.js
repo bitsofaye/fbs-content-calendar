@@ -45,6 +45,7 @@ export async function commitImport(prisma, { clientId, posts, userId = null }) {
   const matched = {};
   const unmatched = new Set();
 
+  const admins = users.filter((u) => u.role === 'ADMIN');
   const data = posts.map((p) => {
     let approverId = null;
     if (p.approverName) {
@@ -73,6 +74,15 @@ export async function commitImport(prisma, { clientId, posts, userId = null }) {
       pubmatLinks: p.pubmatLinks || [],
       referenceLink: p.referenceLink ?? null,
       remarks: p.remarks ?? null,
+      contentCode: p.contentCode ?? null,
+      occasion: p.occasion ?? null,
+      featuredSolution: p.featuredSolution ?? null,
+      cta: p.cta ?? null,
+      objective: p.objective ?? null,
+      draftDue: p.draftDue ? new Date(`${p.draftDue}T00:00:00.000Z`) : null,
+      liveLinks: p.liveLinks || [],
+      // "Assigned To": an FBS team member whose name matches (left empty when nobody matches)
+      assigneeId: p.assigneeName ? matchApprover(p.assigneeName, admins)?.id ?? null : null,
       approverId,
       approverName: approverId ? null : p.approverName ?? null,
       reacts: p.reacts ?? null,

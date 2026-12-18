@@ -156,6 +156,7 @@ model MonthlyTheme {
   title       String
   weeklyFocus Json? // [{ week: 1, focus: "Local SEO | Keywords Guide" }, ...]
   notes       String?
+  featured    String? // the solution / service featured this month
 
   @@unique([clientId, year, month])
 }
@@ -183,6 +184,14 @@ model Post {
   referenceLink String?
   remarks      String?
   boost        Boost       @default(ORGANIC)
+
+  // content plan (2027 layout, same as the "Content Database" sheet)
+  contentCode      String? // "C-001"
+  occasion         String? // holiday / season the post ties into
+  featuredSolution String? // the product or service the post features
+  cta              String?
+  objective        String? // Awareness, Engagement, Lead Generation, Conversion
+  draftDue         DateTime? @db.Date
 
   approverId   String?
   approver     User?   @relation("PostApprover", fields: [approverId], references: [id], onDelete: SetNull)

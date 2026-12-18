@@ -55,6 +55,12 @@ export const FEEDBACK = [
 
 export const FORMATS = ['Graphic', 'Carousel', 'Infographic', 'Short Video', 'Video', 'Reel', 'Testimonial Write-up', 'Text', 'Canva Graphics'];
 
+// 2027 content plan dropdowns (from the Marketing Master Calendar's Guide & Settings)
+export const PLAN_FORMATS = ['Static Graphic', 'Carousel', 'Reel', 'Video', 'Infographic', 'Story Poll', 'Live', 'Blog / Article'];
+export const OBJECTIVES = ['Awareness', 'Engagement', 'Lead Generation', 'Conversion'].map((v) => ({ value: v, label: v }));
+// the Content plan uses the 2027 layout from this year on
+export const PLAN_LAYOUT_YEAR = 2027;
+
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // Statuses a client reviewer can act on

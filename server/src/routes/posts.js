@@ -48,6 +48,7 @@ function assertStatusChange(user, before, data) {
 function toDbData(input) {
   const data = { ...input };
   if ('date' in data) data.date = data.date ? dateFromISO(data.date) : null;
+  if ('draftDue' in data) data.draftDue = data.draftDue ? dateFromISO(data.draftDue) : null;
   if ('time' in data) data.time = data.time || null;
   if ('adDetails' in data) data.adDetails = data.adDetails ?? Prisma.DbNull;
   return data;
