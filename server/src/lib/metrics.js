@@ -110,7 +110,26 @@ const fbNumbers = async (p, token) => ({
   reach: await fbReach(p.id, token),
 });
 
+// "Share" links (facebook.com/share/p/…, fb.watch/…) only forward to the real post address
+export async function resolveFacebookShare(link) {
+  let url = link;
+  for (let i = 0; i < 3; i++) {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^(www|m|web)\./, '');
+    if (!(host === 'fb.watch' || (host === 'facebook.com' && u.pathname.startsWith('/share/')))) break;
+    const r = await fetch(url, { method: 'GET', redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
+    const next = r.headers.get('location');
+    if (!next) break;
+    url = new URL(next, url).toString();
+  }
+  return url;
+}
+
 async function facebookStats(link, info, ctx, postDate) {
+  if (!info.id) {
+    link = await resolveFacebookShare(link).catch(() => link);
+    info = classifyLink(link);
+  }
   const pages = await metaPages(ctx);
   // 1) numeric post ids: ask each page for "<page>_<post>" directly
   if (info.id && /^\d+$/.test(info.id)) {
