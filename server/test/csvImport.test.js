@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fieldForHeading, parseContentCsv, parseCsvText } from '../src/importers/csvImport.js';
+import { monthThemes } from '../src/importers/commitImport.js';
 
 const HEAD = 'Date,Time,Pillar / Service,Topic,Type,Platforms,Status,Approver,Format,Story board,Caption,Hashtags,Pubmat links,Remarks';
 
@@ -106,7 +107,7 @@ describe('2027 "Content Database" layout', () => {
     const r = parseContentCsv(`2027 Master Content Database\n\n${head}\n${row}`);
     const byHeading = Object.fromEntries(r.columns.map((c) => [c.heading, c.field]));
     expect(byHeading).toMatchObject({
-      'Content ID': 'contentCode', Day: null, Month: null, 'Week #': null, 'Monthly Theme': null,
+      'Content ID': 'contentCode', Day: null, Month: null, 'Week #': null, 'Monthly Theme': 'monthlyTheme',
       'Featured Solution': 'featuredSolution', 'Content Pillar': 'pillar', 'Content Topic': 'title', 'Post Link': 'liveLinks',
       CTA: 'cta', 'Campaign Objective': 'objective', 'Caption Direction': 'storyboard', 'Assigned To': 'assignee', 'Draft Due': 'draftDue',
     });
@@ -115,7 +116,19 @@ describe('2027 "Content Database" layout', () => {
       contentCode: 'C-003', title: 'Business permit renewal checklist', featuredSolution: 'FBS Business Compliance', pillarName: 'Educational',
       titleDraft: 'January 20 is closer than you think.', cta: 'Message us PERMIT', objective: 'Lead Generation', assigneeName: 'Carlo',
       draftDue: '2027-01-01', liveLinks: ['https://facebook.com/p/1'], remarks: 'Confirm with LGU', occasion: 'Permit renewal season',
-      placements: ['FB_POST', 'IG_POST'],
+      placements: ['FB_POST', 'IG_POST'], themeTitle: 'Fresh Start, Firm Foundation',
     });
+  });
+
+  it('gives each month the theme its rows use most (undated rows and empty cells are skipped)', () => {
+    const m = monthThemes([
+      { date: '2027-01-06', themeTitle: 'Fresh Start' },
+      { date: '2027-01-07', themeTitle: 'Fresh Start' },
+      { date: '2027-01-08', themeTitle: 'Typo theme' },
+      { date: '2027-02-01', themeTitle: '  Love Your Customers ' },
+      { date: '2027-03-01', themeTitle: '' },
+      { date: null, themeTitle: 'Idea theme' },
+    ]);
+    expect(Object.fromEntries(m)).toEqual({ '2027-01': 'Fresh Start', '2027-02': 'Love Your Customers' });
   });
 });

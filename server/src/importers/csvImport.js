@@ -19,6 +19,7 @@ export const CSV_COLUMNS = [
   { field: 'title', required: true, label: 'Topic', aliases: ['topic', 'title', 'topic/title', 'topic / post', 'post', 'post title', 'content', 'content idea', 'subject', 'idea', 'post idea', 'content title', 'content topic', 'topics', 'ideas', 'name', 'campaign'] },
   { field: 'date', label: 'Date', aliases: ['date', 'posting date', 'post date', 'publish date', 'schedule', 'scheduled date', 'date posted', 'posting schedule', 'publication date', 'publishing date', 'go live', 'go-live date', 'launch date', 'target date', 'when', 'day/date', 'date & time', 'date and time', 'schedule date', 'dates'] },
   { field: 'time', label: 'Time', aliases: ['time', 'posting time', 'post time', 'publish time', 'schedule time', 'scheduled time', 'hour'] },
+  { field: 'monthlyTheme', label: 'Monthly theme', aliases: ['monthly theme', 'theme of the month', 'month theme', 'monthly campaign theme', 'theme for the month', 'campaign theme'] },
   { field: 'pillar', label: 'Pillar / Service', aliases: ['pillar / service', 'pillar', 'service', 'category', 'content pillar', 'service/pillar', 'pillars', 'content category', 'theme', 'content theme', 'topic category', 'bucket', 'content bucket', 'segment'] },
   { field: 'platforms', label: 'Platforms', aliases: ['platforms', 'platform', 'placements', 'placement', 'channels', 'channel', 'channel 1', 'channel 2', 'channel 3', 'channel 4', 'social media', 'socials', 'social platform', 'social media platform', 'network', 'networks', 'where to post', 'post to', 'page', 'pages'], multi: true },
   { field: 'status', label: 'Status', aliases: ['status', 'progress', 'stage', 'state', 'post status', 'content status', 'approval status'] },
@@ -51,8 +52,7 @@ export const CSV_COLUMNS = [
 ];
 const COLUMN = Object.fromEntries(CSV_COLUMNS.map((c) => [c.field, c]));
 // headings that are never content (the weekday next to a date, a row number…)
-// (the Monthly Theme column comes from the month's theme, set in Pillars & themes)
-const IGNORED = new Set(['day', 'weekday', 'week', 'no', '#', 'number', 'id', 'month', 'monthlytheme', 'themeofthemonth', 'weeknumber']);
+const IGNORED = new Set(['day', 'weekday', 'week', 'no', '#', 'number', 'id', 'month', 'weeknumber']);
 
 // ---------- CSV text -> rows (RFC 4180: quotes, "" escapes, line breaks inside quotes) ----------
 export function parseCsvText(text) {
@@ -325,6 +325,8 @@ export function parseContentCsv(text, { mapping: given, headerRow: givenHeader }
       status,
       placements: pl.placements,
       pillarName: canonicalPillar(get(r, 'pillar')),
+      // goes to the month's theme in Pillars & themes (not stored on the post)
+      themeTitle: get(r, 'monthlyTheme').slice(0, 300) || null,
       approverName: get(r, 'approver') || null,
       format: get(r, 'format') || null,
       storyboard: get(r, 'storyboard') || null,

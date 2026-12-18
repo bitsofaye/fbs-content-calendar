@@ -6,7 +6,7 @@ import { prisma } from '../lib/prisma.js';
 import { badRequest, notFound } from '../lib/http.js';
 import { postFields } from '../lib/schemas.js';
 import { parseContentCsv } from '../importers/csvImport.js';
-import { commitImport, matchApprover } from '../importers/commitImport.js';
+import { commitImport, matchApprover, monthThemes } from '../importers/commitImport.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
@@ -38,7 +38,9 @@ router.post('/preview-csv', validate(csvPreviewSchema), async (req, res) => {
   if (parsed.posts.length > 5000) throw badRequest('Import at most 5,000 rows at a time. Split the file and import each part.');
 
   const dates = [...new Set(parsed.posts.map((p) => p.date).filter(Boolean))].map((d) => new Date(`${d}T00:00:00.000Z`));
-  const [pillars, users, bySource, sameDay] = await Promise.all([
+  const wantedThemes = monthThemes(parsed.posts);
+  const themeYears = [...new Set([...wantedThemes.keys()].map((k) => Number(k.slice(0, 4))))];
+  const [pillars, users, bySource, sameDay, themes] = await Promise.all([
     prisma.pillar.findMany({ where: { clientId }, select: { name: true } }),
     prisma.user.findMany({ where: { active: true, OR: [{ role: 'ADMIN' }, { clientId }] }, select: { id: true, name: true, role: true } }),
     prisma.post.findMany({ where: { clientId, importSource: { in: parsed.posts.map((p) => p.importSource) } }, select: { importSource: true } }),
@@ -46,6 +48,7 @@ router.post('/preview-csv', validate(csvPreviewSchema), async (req, res) => {
     dates.length
       ? prisma.post.findMany({ where: { clientId, archivedAt: null, date: { in: dates } }, select: { date: true, title: true } })
       : [],
+    themeYears.length ? prisma.monthlyTheme.findMany({ where: { clientId, year: { in: themeYears } }, select: { year: true, month: true, title: true } }) : [],
   ]);
   const existingPillars = new Set(pillars.map((p) => norm(p.name)));
   const already = new Set(bySource.map((p) => p.importSource));
@@ -62,6 +65,10 @@ router.post('/preview-csv', validate(csvPreviewSchema), async (req, res) => {
   res.json({
     ...parsed,
     posts,
+    // months whose theme will be added to Pillars & themes
+    themesToCreate: [...wantedThemes]
+      .filter(([k]) => !themes.some((t) => t.year === Number(k.slice(0, 4)) && t.month === Number(k.slice(5, 7)) && t.title?.trim()))
+      .map(([k, title]) => ({ year: Number(k.slice(0, 4)), month: Number(k.slice(5, 7)), title })),
     pillarsToCreate: [...new Set(posts.map((p) => p.pillarName).filter((n) => n && !existingPillars.has(norm(n))))],
     approvers,
     alreadyImported: posts.filter((p) => p.alreadyImported).length,
@@ -75,6 +82,7 @@ const importRow = postFields
     importSource: z.string().min(1).max(300),
     pillarName: z.string().max(120).nullable().optional(),
     assigneeName: z.string().max(200).nullable().optional(),
+    themeTitle: z.string().max(300).nullable().optional(),
     source: z.string().optional(),
     alreadyImported: z.boolean().optional(),
   });

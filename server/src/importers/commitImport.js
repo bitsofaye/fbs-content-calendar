@@ -22,6 +22,20 @@ export function matchApprover(name, users) {
   return hits.length === 1 ? hits[0] : hits.find((u) => u.role === 'ADMIN') || hits[0] || null;
 }
 
+// The monthly theme of each month in the file: 'YYYY-MM' -> the title used most in that month
+export function monthThemes(posts) {
+  const counts = new Map();
+  for (const p of posts) {
+    const t = String(p.themeTitle || '').trim();
+    if (!p.date || !t) continue;
+    const key = p.date.slice(0, 7);
+    const m = counts.get(key) || new Map();
+    m.set(t, (m.get(t) || 0) + 1);
+    counts.set(key, m);
+  }
+  return new Map([...counts].map(([k, m]) => [k, [...m].sort((a, b) => b[1] - a[1])[0][0]]));
+}
+
 export async function commitImport(prisma, { clientId, posts, userId = null }) {
   // 1. pillars: reuse by name, create the missing ones
   const existing = await prisma.pillar.findMany({ where: { clientId } });
@@ -37,7 +51,24 @@ export async function commitImport(prisma, { clientId, posts, userId = null }) {
     createdPillars.push(name);
   }
 
-  // 2. approvers: match "Sir Carlo" → a user whose name contains "Carlo"
+  // 2. monthly themes: add the months that have none yet (a theme typed in Pillars & themes is never replaced)
+  const themesCreated = [];
+  const wanted = monthThemes(posts);
+  if (wanted.size) {
+    const years = [...new Set([...wanted.keys()].map((k) => Number(k.slice(0, 4))))];
+    const have = await prisma.monthlyTheme.findMany({ where: { clientId, year: { in: years } } });
+    for (const [key, title] of wanted) {
+      const year = Number(key.slice(0, 4));
+      const month = Number(key.slice(5, 7));
+      const found = have.find((t) => t.year === year && t.month === month);
+      if (found?.title?.trim()) continue;
+      if (found) await prisma.monthlyTheme.update({ where: { id: found.id }, data: { title } });
+      else await prisma.monthlyTheme.create({ data: { clientId, year, month, title } });
+      themesCreated.push({ year, month, title });
+    }
+  }
+
+  // 3. approvers: match "Sir Carlo" → a user whose name contains "Carlo"
   const users = await prisma.user.findMany({
     where: { active: true, OR: [{ role: 'ADMIN' }, { clientId }] },
     select: { id: true, name: true, role: true },
@@ -105,6 +136,7 @@ export async function commitImport(prisma, { clientId, posts, userId = null }) {
     created: result.count,
     alreadyImported: posts.length - result.count,
     pillarsCreated: createdPillars,
+    themesCreated,
     approversMatched: matched,
     approversUnmatched: [...unmatched],
   };

@@ -10,6 +10,8 @@ import { formatDate } from '../../lib/dates';
 import { downloadCSV, toCSV } from '../../lib/csv';
 import { PlacementChips } from '../../components/ui';
 
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 // The template's headings. Any other layout works too: the columns are matched in the preview.
 // They match the Content plan's Export CSV, so an exported month can be imported back as is.
 const REQUIRED_HEADINGS = ['Date', 'Time', 'Pillar / Service', 'Topic', 'Type', 'Platforms', 'Status', 'Approver', 'Format', 'Story board', 'Caption', 'Hashtags', 'Pubmat links', 'Remarks'];
@@ -59,7 +61,7 @@ export default function ImportPage() {
       const { data } = await api.post('/import/commit', { clientId: cid, posts }, { timeout: 120000 });
       setResult({ ...data, firstMonth: posts.map((p) => p.date).filter(Boolean).sort()[0]?.slice(0, 7) });
       toast.success(`Imported ${data.created} posts`);
-      ['posts', 'dashboard', 'overview', 'pillars', 'client', 'clients'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      ['posts', 'dashboard', 'overview', 'pillars', 'themes', 'client', 'clients'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       setRows((rs) => rs.map((r) => (r.include ? { ...r, include: false, alreadyImported: true } : r)));
     } catch (err) {
       toast.error(errorMessage(err));
@@ -157,6 +159,7 @@ export default function ImportPage() {
               {result.alreadyImported ? ` · ${result.alreadyImported} were already there` : ''}.
             </p>
             {result.pillarsCreated.length > 0 && <p>New pillars created: {result.pillarsCreated.join(', ')}</p>}
+            {result.themesCreated?.length > 0 && <p>Monthly themes added: {result.themesCreated.map((t) => `${MONTHS_SHORT[t.month - 1]} ${t.year}: ${t.title}`).join(' · ')}</p>}
             {result.approversUnmatched.length > 0 && (
               <p>
                 Approvers without an account yet: {result.approversUnmatched.join(', ')} — <Link to="/admin/users" className="underline">add them as users</Link> and their posts are linked automatically.
@@ -200,6 +203,7 @@ export default function ImportPage() {
                 </ul>
               )}
               {preview.pillarsToCreate?.length > 0 && <p className="mt-2 text-xs text-slate-600">New pillars to create: {preview.pillarsToCreate.join(', ')}</p>}
+              {preview.themesToCreate?.length > 0 && <p className="mt-1 text-xs text-slate-600">Monthly themes to add to Pillars & themes: {preview.themesToCreate.map((t) => `${MONTHS_SHORT[t.month - 1]} ${t.year}: ${t.title}`).join(' · ')}</p>}
             </div>
             <div className="card p-4 text-sm">
               <div className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-500"><AlertTriangle className="h-3.5 w-3.5 text-amber-500" /> Check these ({preview.warnings.length})</div>
